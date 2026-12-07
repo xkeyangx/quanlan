@@ -79,7 +79,7 @@ npm run test:state  # 单独运行题目生命周期与 AI 竞态回归（同样
 GitHub 的自动 ZIP 没有 `.git`，可直接使用内附的静态站点和单文件离线页。发布清单通过 Git 索引列出源文件，重新构建请克隆对应标签。
 
 ```bash
-git clone --branch v0.25.2 --single-branch https://github.com/yanggekey/quanlan.git
+git clone --branch v0.25.2 --single-branch https://github.com/xkeyangx/quanlan.git
 cd quanlan
 npm ci
 TOPUP_OPEN=false npm run release
