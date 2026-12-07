@@ -112,7 +112,7 @@ try {
     assert.deepEqual(await read(), cleared);
     await app.getByRole('button', { name: '确认替换并恢复' }).click();
     await app.getByRole('dialog').getByRole('button', { name: '确认导入', exact: true }).click();
-    await app.getByText('已恢复备份。', { exact: true }).waitFor();
+    await app.getByText('已恢复备份。请到家长区，算一道题后重新设置口令。', { exact: true }).waitFor();
     const after = await read();
     for (const [key, value] of Object.entries(before)) assert.deepEqual(after[key], value, key);
     assert.equal(after['kaiqiao.save.v1'].stats.answered, 3);
@@ -125,7 +125,7 @@ try {
     assert.deepEqual(await read(), after, '旧格式取消不写入');
     await app.getByRole('button', { name: '确认替换并恢复' }).click();
     await app.getByRole('dialog').getByRole('button', { name: '确认导入', exact: true }).click();
-    await app.getByText('已恢复备份。', { exact: true }).waitFor();
+    await app.getByText('已恢复备份。请到家长区，算一道题后重新设置口令。', { exact: true }).waitFor();
     assert.deepEqual(await read(), after, '旧格式确认恢复');
     await input.setInputFiles({ name: '旧格式损坏.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...oldPayload, data: { ...parsed.data, stats: { answered: -1, correct: 0 } } })) });
     await app.getByRole('alert').waitFor(); assert.deepEqual(await read(), after, '旧格式坏数据不改变记录');

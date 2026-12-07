@@ -59,7 +59,7 @@ assert.equal(await read('topup-open.js'),`// Baked from TOPUP_OPEN at release. U
 assert.match(await read('_headers'),/\/assets\/wechat-pay-qr\.png\n  Cache-Control: no-cache/);
 assert.doesNotMatch(topup,/1–200/);
 assert.doesNotMatch(await read('sitemap.xml'),/topup/);
-assert.match(await read('index.html'),/href="\/topup">家长充值/);
+assert.doesNotMatch(await read('index.html'),/href="\/topup\/?"|>家长充值</);
 assert.match(await read('pelican.css'),/prefers-reduced-motion:reduce/);
 const artwork=await read('assets/pelican.svg');for(const name of ['index.html','404.html'])assert.ok((await read(name)).includes(artwork));
 const publicConfig=await read('topup-config.js');const jwk=JSON.parse(publicConfig.slice(publicConfig.indexOf('export default ')+15).replace(/;\s*$/,''));assert.deepEqual(Object.keys(jwk.publicKeyJwk).sort(),['crv','kty','x','y']);assert.equal(jwk.publicKeyJwk.crv,'P-256');

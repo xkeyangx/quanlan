@@ -16,7 +16,8 @@ const cwd=fileURLToPath(new URL('../site/',import.meta.url));
 const cacheDir=join(cwd,'.wrangler');
 const hadCache=await access(cacheDir).then(()=>true,()=>false);
 const base='http://127.0.0.1:8789';
-const child=spawn(binary,['pages','dev','www.yanghat.cn','--port','8789','--d1','HELP_DB','--compatibility-date=2026-10-15','--persist-to',dir],{cwd,detached:true,stdio:['ignore','pipe','pipe'],env});
+const binding=real?['--binding','HELP_UPSTREAM_ENABLED=1']:[];
+const child=spawn(binary,['pages','dev','www.yanghat.cn','--port','8789','--d1','HELP_DB','--compatibility-date=2026-10-15','--persist-to',dir,...binding],{cwd,detached:true,stdio:['ignore','pipe','pipe'],env});
 let exited=false,startError;
 child.on('error',e=>{startError=e;});child.on('exit',()=>{exited=true;});
 // Discard runtime output; only explicitly selected public results are printed.
@@ -39,7 +40,7 @@ try {
   const db=new DatabaseSync(join(d1Dir,file),{readOnly:true});
   console.log(safe(JSON.stringify(db.prepare('SELECT day, micro FROM help_spend').all())));console.log(safe(JSON.stringify(db.prepare('SELECT minute, calls FROM help_minute').all())));db.close();
  }else{
-  const r=await check(await fetch(base+'/api/help',request()),200);const body=await r.json();assert.equal(body.v,1);assert.equal(body.source,'fallback');assert.equal(body.reason,'unconfigured');assert.match(body.answer,/hello@yanghat.cn/);console.log('PASS valid help POST → unconfigured with D1 but no key');
+  const r=await check(await fetch(base+'/api/help',request()),200);const body=await r.json();assert.equal(body.v,1);assert.equal(body.source,'fallback');assert.equal(body.reason,'faq');assert.match(body.answer,/开始今天的练习/);console.log('PASS valid help POST → site FAQ with upstream disabled');
   assert.equal((await check(await fetch(base+'/api/help'),405)).headers.get('allow'),'POST');
   await check(await fetch(base+'/api/help',request(undefined,{headers:{Origin:'https://other.example','Content-Type':'application/json'}})),403);
   await check(await fetch(base+'/api/help',request(undefined,{headers:{Origin:base,'Content-Type':'text/plain'}})),415);

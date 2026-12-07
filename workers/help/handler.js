@@ -13,8 +13,15 @@ export const FALLBACK_TEXT = '小助手暂时休息啦。你可以回首页点�
 const headers = {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const reply = (status, extra = {}) => new Response(null,{status,headers:{...headers,...extra}});
 const json = (data) => new Response(JSON.stringify({v:1,...data}),{headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
-const fallback = (reason) => json({source:'fallback',reason,answer:FALLBACK_TEXT});
-// 兜底原因计入匿名统计（/e 同一数据集），只记原因和环境，不记问题、回答、IP 或 UA。
+const fallback = (reason, answer = FALLBACK_TEXT) => json({source:'fallback',reason,answer});
+// 首页「常见问题」里的注册、练习年级与备份说明。
+const faq = [
+  [/记录|备份|换设备|换浏览器|缓存/, '练习记录留在当前浏览器。要换设备或清理浏览器，先到「学情」点「导出备份」。'],
+  [/注册|登录|免费|收费|付费/, '不需要注册。选好年级和题型，就可以免费练习。'],
+  [/开始|怎么练|年级|适合谁|适合哪些/, '在首页点「开始今天的练习」，再选年级和题型。这里适合小学一至六年级的孩子。']
+];
+const faqFallback = '你可以到首页看常见问题，也可以发邮件到 hello@yanghat.cn 寻求帮助。';
+// 上游故障兜底计入匿名统计（/e 同一数据集），只记原因和环境，不记问题、回答、IP 或 UA。
 const failWith = (env, host) => (reason) => {recordServerEvent(env,'help_fallback_'+reason,host);return fallback(reason);};
 /** @param {unknown} text */
 function sanitize(text) {
@@ -73,6 +80,11 @@ export async function handleHelp(request, env, deps = {fetch:(input,init)=>fetch
     if(length<1 || length>(item.role==='user'?300:600)) return reply(400);
     total+=length;if(total>2000) return reply(400);
     messages.push({role:item.role,content:redactPII(content)});
+  }
+  if (env?.HELP_UPSTREAM_ENABLED !== '1') {
+    const question = messages.at(-1).content;
+    const answer = faq.find(([pattern]) => pattern.test(question))?.[1] ?? faqFallback;
+    return fallback('faq', answer);
   }
   const fail=failWith(env,host);
   if(!env?.DEEPSEEK_API_KEY || !env?.HELP_DB) return fail('unconfigured');

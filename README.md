@@ -12,7 +12,7 @@
 
 主页「动画演示」用代码（SVG + CSS + 少量 JS）绘制，约 36 秒循环：凑十法、分数乘法面积模型、小数除法、随堂练习，最后落到 www.yanghat.cn。进入视口才自动播放，可暂停、按章节跳转；系统开启「减弱动效」时不自动播放。[在线观看](https://www.yanghat.cn/#video)
 
-原 45 秒竖屏宣传片（1080×1920）已不在网站上发布，源文件留在仓库 [media/kaiqiao-promo.mp4](media/kaiqiao-promo.mp4)（海报 `media/kaiqiao-promo-poster.jpg`），可用于视频号等站外渠道。
+原 45 秒竖屏宣传片（1080×1920）已不在网站上发布，源文件留在仓库 [media/kaiqiao-promo.mp4](media/kaiqiao-promo.mp4)（海报 `media/kaiqiao-promo-poster.jpg`）。音轨与照片来源核实前不用于站外发布。
 
 ## 使用
 

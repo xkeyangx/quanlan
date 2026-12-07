@@ -69,13 +69,13 @@ node scripts/metrics-sql.mjs --days 7
 
 `blob1` 是事件，`blob2` 为 `none` 或 `1`–`6`，`blob3` 为 `prod` / `preview` / `dev`；`index1` 为事件，`double1` 固定 1。时间戳由 AE 生成，客户端不提交时间或标识。只查询聚合，不导出逐条事件。[默认保留三个月](https://developers.cloudflare.com/analytics/analytics-engine/limits/)；AE 可在写入和查询时采样，必须用 `_sample_interval` 加权，结果不能作为精确人数或审计账本。
 
-## 启用 AI 帮助
+## 网站帮助
 
-当前默认开启；留空即关闭。唯一客户端构建开关为 `VITE_HELP_ENDPOINT`，仅允许空字符串或 `/api/help`，其他值构建报错。关闭后首页 `help-config.js` 为 `export default ""`，应用与首页都不显示帮助按钮、不发送帮助请求。帮助是单轮网站使用问答，不存聊天，不要求注册登录；服务端和浏览器发送前用同一套规则（`workers/help/pii.js`，构建时复制为 `help-pii.js`）替换常见个人信息，页面会显示实际发送的内容；规则只能拦常见格式，请仍不要输入姓名、电话、学校、住址等信息。
+帮助按钮默认开启；留空即关闭。客户端构建开关 `VITE_HELP_ENDPOINT` 仅允许空字符串或 `/api/help`，其他值构建报错。关闭后首页 `help-config.js` 为 `export default ""`，应用与首页都不显示帮助按钮、不发送帮助请求。默认由本站常见问题回答，无需密钥和 `HELP_DB`。服务端只有在 `HELP_UPSTREAM_ENABLED` 严格等于字符串 `1` 时才允许调用 DeepSeek。浏览器和服务端使用同一套规则（`workers/help/pii.js`，构建时复制为 `help-pii.js`）隐去常见个人信息。请勿输入姓名、电话、学校、住址等信息。
 
 系统提示覆盖开始练习、练习年级、学情、备份与恢复、反馈邮箱与充值说明。充值说明是 `workers/help/prompt.js` 的 `TOPUP_GUIDANCE` 常量，统一说明充值暂未开放、免费练习不需要付费，已付款家长可联系客服全额退款，不提供付款步骤；相关断言在 `prompt.test.ts`。
 
-上线前由管理员创建 D1 数据库 `kaiqiao_help`（确认免费额度），在 Pages 项目 **yanghat-cn 的生产环境**绑定 `HELP_DB` 到该库。只保存北京时间日期与当日累计微元花费、北京时间分钟桶与调用次数，无请求内容或用户标识；表在首次配置完整的合法请求中自动创建。不新增 wrangler 配置文件。
+经授权启用上游时，由管理员在对应 Pages 环境设置 `HELP_UPSTREAM_ENABLED=1`，创建 D1 数据库 `kaiqiao_help` 并绑定为 `HELP_DB`。只保存北京时间日期与当日累计微元花费、北京时间分钟桶与调用次数，无请求内容或用户标识；表在首次配置完整的合法请求中自动创建。
 
 管理员交互式输入密钥（不要写文件、不要把密钥放在命令行参数中）：
 
@@ -83,7 +83,7 @@ node scripts/metrics-sql.mjs --days 7
 wrangler pages secret put DEEPSEEK_API_KEY --project-name yanghat-cn
 ```
 
-获准启用后，与统计同一机制：在仓库根 `.env.production` 追加一行 `VITE_HELP_ENDPOINT=/api/help`（保留现有 `VITE_EVENT_ENDPOINT=/e`，统计保持开启），再运行：
+帮助按钮随构建配置生效。在仓库根 `.env.production` 设置 `VITE_HELP_ENDPOINT=/api/help`（保留现有 `VITE_EVENT_ENDPOINT=/e`），再运行：
 
 ```sh
 npm run release
@@ -113,7 +113,7 @@ wrangler d1 execute kaiqiao_help --remote --command "SELECT * FROM help_spend OR
 
 ### 客服故障计数
 
-每次 `/api/help` 返回兜底答复（「小助手暂时休息啦」），服务端向同一 Analytics Engine 数据集 `kaiqiao_metrics`（绑定 `METRICS`）写一个匿名数据点，格式与 `/e` 相同：`blob1`/`index1` 为事件，`blob2` 固定 `none`，`blob3` 为 `prod` / `preview` / `dev`，`double1` 固定 1。四种事件对应 `reason`：
+上游已开启且 `/api/help` 返回故障兜底答复（「小助手暂时休息啦」）时，服务端向同一 Analytics Engine 数据集 `kaiqiao_metrics`（绑定 `METRICS`）写一个匿名数据点，格式与 `/e` 相同：`blob1`/`index1` 为事件，`blob2` 固定 `none`，`blob3` 为 `prod` / `preview` / `dev`，`double1` 固定 1。四种事件对应 `reason`：
 
 | 事件 | 含义 |
 | --- | --- |
@@ -126,7 +126,7 @@ wrangler d1 execute kaiqiao_help --remote --command "SELECT * FROM help_spend OR
 
 回滚：删掉 `.env.production` 里的 `VITE_HELP_ENDPOINT` 行（或单次 `VITE_HELP_ENDPOINT= npm run release`），保留 `VITE_EVENT_ENDPOINT=/e`，重新 release 后运行 `npm run deploy:site`（函数始终部署），前端即隐藏。管理员删除 `DEEPSEEK_API_KEY` secret 后，服务端合法请求返回 unconfigured 兜底且不写 D1、不调用上游。
 
-本地验证：`node scripts/check-help-client.mjs` 自动切换默认/启用构建，用 Playwright 拦截假回答，全程不调用外部 API，结束恢复默认产物。`node scripts/check-help-pagesdev.mjs` 使用 wrangler 4 和临时本地 D1，默认不传密钥，验证兜底、错误状态、静态头与旧重定向，结束清理进程与临时目录。`WRANGLER` 可指定二进制，默认 `/tmp/wrangler4/node_modules/.bin/wrangler`。仅管理员明确授权后才可运行 `HELP_REAL_ONCE=1` 模式：要求父进程已有密钥，仅经子进程环境传递（`CLOUDFLARE_INCLUDE_PROCESS_ENV=true`，wrangler 绑定表显示 `(hidden)`），一次真实提问后直接读取临时本地 D1 文件打印当日花费，不写密钥文件。
+本地验证用 `node scripts/check-help-client.mjs` 在临时目录构建应用，通过 Playwright 检查开关、本站问答和模拟上游答复。`node scripts/check-help-pagesdev.mjs` 使用 wrangler 4 和临时本地 D1，默认验证本站问答、错误状态、静态头与旧重定向。`WRANGLER` 可指定二进制，默认 `/tmp/wrangler4/node_modules/.bin/wrangler`。仅管理员明确授权后才可运行 `HELP_REAL_ONCE=1` 模式，该模式会开启上游并使用父进程环境里的密钥发送一次真实提问。
 
 部署护栏固定项目 yanghat-cn、main 分支和 site/ 工作目录，检查函数、路由、生成配置和静态入口，并拒绝 site/ 或 .env.production 未提交改动。`npm run deploy:site -- --check` 仅检查；`DEPLOY_ALLOW_DIRTY=1` 可带警告跳过已提交检查。部署子进程不继承 DEEPSEEK_API_KEY。
 

@@ -12,8 +12,8 @@ export function HelpDialog() {
   return <>
     <button type="button" className="help-button" onClick={()=>dialog.current?.showModal()}>帮助</button>
     <dialog ref={dialog} className="help-dialog" aria-labelledby="app-help-title" onClose={clear}>
-      <h2 id="app-help-title">AI 帮助</h2>
-      <strong>AI 回答，仅供参考</strong>
+      <h2 id="app-help-title">网站帮助</h2>
+      <p>默认用本站常见问题回答，这时你写的内容只发给本站。</p>
       <p id="app-help-warning">请不要输入姓名、电话、学校、住址等个人信息</p>
       <form onSubmit={async e=>{
         e.preventDefault();if(!q.trim()||busy)return;

@@ -22,6 +22,8 @@ try {
  else {assert.equal(r.status,0,r.stderr);const routes=JSON.parse(await readFile(join(dir,'routes.json'),'utf8'));assert.deepEqual(routes.include.sort(),['/api/help','/e']);assert.deepEqual(routes.exclude,[]);let count=0;async function scan(path){for(const f of await readdir(path,{withFileTypes:true})){const next=join(path,f.name);if(f.isDirectory())await scan(next);else if(/\.m?js$/.test(f.name)){count++;assert.doesNotMatch(await readFile(next,'utf8'),forbidden);}}}await scan(dir);assert.ok(count);console.log('PASS help bundled routes and privacy');}
 }finally{await rm(dir,{recursive:true,force:true});}
 function request(body){return new Request('https://www.yanghat.cn/api/help',{method:'POST',headers:{Origin:'https://www.yanghat.cn','Content-Type':'application/json'},body:JSON.stringify(body)});}
-assert.equal((await (await onRequest({request:request({v:1,q:'怎么开始？'}),env:{}})).json()).reason,'unconfigured');
+const faq=await onRequest({request:request({v:1,q:'怎么开始？'}),env:{}});
+assert.equal(faq.status,200);
+assert.deepEqual(await faq.json(),{v:1,source:'fallback',reason:'faq',answer:'在首页点「开始今天的练习」，再选年级和题型。这里适合小学一至六年级的孩子。'});
 const bad=await onRequest({request:request({v:1}),env:{}});assert.equal(bad.status,400);assert.equal(await bad.text(),'');
 console.log('PASS help direct Pages entry accept/reject');
