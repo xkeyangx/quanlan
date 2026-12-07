@@ -1,7 +1,7 @@
 import { track } from "@/lib/telemetry";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { useEffect, useMemo, useReducer, useRef, useState, type ComponentType } from "react";
-import { ArrowLeft, BarChart3, BookOpen, Lightbulb, FlaskConical, Hand, MessageCircle, Presentation, ShieldAlert } from "lucide-react";
+import { ArrowLeft, BarChart3, BookOpen, Lightbulb, FlaskConical, Hand, MessageCircle, Play, Presentation, ShieldAlert, X } from "lucide-react";
 import { DEMOS, defaultParams, displayParam, lessonScript, normalizeParams, type DemoId, type Params, type Subject } from "@/lib/lesson/demos";
 import { EDITIONS, SUBJECT_LABEL, editionsFor, resolveUnits, type Term } from "@/lib/lesson/curriculum";
 import { modelSteps, modelTopic, topicsByUnit, topoSortTopics, traceBack, type TaxonomyTopic } from "@/lib/lesson/taxonomy";
@@ -27,6 +27,7 @@ import { TopicPractice } from "./topic-practice";
 import { ExplorationLabs } from "./exploration-labs";
 import type { LabId } from "@/lib/lesson/exploration-labs";
 import { MicroGameButton, MicroGamePanel } from "./micro-games";
+import { videoForTopic, videoPoster, videoUrl } from "@/lib/lesson/videos";
 
 /** 图谱题库和课堂同属一个按需加载的包（见 screens.ts），离线也能用。 */
 export { MicroGameRoom } from "./micro-games";
@@ -164,8 +165,37 @@ function PracticeButton({ topic, onPractice }: { topic: TaxonomyTopic; onPractic
   return <button type="button" className="topic-practice-btn" onClick={() => onPractice(topic)}>练一练 · 4 题</button>;
 }
 
+/** 讲解视频入口：有视频的知识点才渲染；没视频的不显示。
+ *  视频是竖屏 9:16（杨哥 2026-12-07 定直接挂站），播放器按竖屏处理。 */
+function WatchVideoButton({ topic, onWatch }: { topic: TaxonomyTopic; onWatch: (t: TaxonomyTopic) => void }) {
+  const video = videoForTopic(topic.id);
+  if (!video) return null;
+  return <button type="button" className="topic-practice-btn micro-game-entry" onClick={() => onWatch(topic)}><Play size={14} aria-hidden="true" />看讲解 · {video.title}</button>;
+}
+
+/** 讲解视频播放面板：HTML5 video，带控制条，preload="none"（点开再下载），
+ *  不自动播放、不循环；封面帧从视频第 1 秒截取；Service Worker 不缓存视频，
+ *  离线时提示联网后观看。 */
+function LessonVideoPanel({ topic, onClose }: { topic: TaxonomyTopic; onClose: () => void }) {
+  const video = videoForTopic(topic.id);
+  const [offline, setOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
+  }, []);
+  if (!video) return null;
+  return <section className="lesson-video" aria-label={`讲解视频：${video.title}`}>
+    <div className="micro-game-head"><strong>看讲解 · {video.title}</strong><button type="button" className="micro-game-close" aria-label="关闭视频" onClick={onClose}><X size={20} /></button></div>
+    <p className="micro-game-note">{topic.name} · {video.grade} 年级 · 约 {Math.round(video.durationSeconds)} 秒 · 竖屏</p>
+    {offline ? <p className="lesson-video-offline" role="status">现在没有网络，联网后观看。</p>
+      : <video className="lesson-video-player" controls preload="none" poster={videoPoster(video)} playsInline src={videoUrl(video)} />}
+  </section>;
+}
+
 /** 诊断题交互自测：展开答案后自己判断对错（不做文本自动比对）；答错沿先修边回溯，列出要先补的知识点。 */
-function DiagnosticSelfCheck({ topic, onPractice, onPlay }: { topic: TaxonomyTopic; onPractice: (t: TaxonomyTopic) => void; onPlay: (t: TaxonomyTopic) => void }) {
+function DiagnosticSelfCheck({ topic, onPractice, onPlay, onWatch }: { topic: TaxonomyTopic; onPractice: (t: TaxonomyTopic) => void; onPlay: (t: TaxonomyTopic) => void; onWatch: (t: TaxonomyTopic) => void }) {
   const [showAnswer, setShowAnswer] = useState(false);
   const [result, setResult] = useState<"ok" | "no" | null>(null);
   const submitted = useRef(false);
@@ -186,6 +216,7 @@ function DiagnosticSelfCheck({ topic, onPractice, onPlay }: { topic: TaxonomyTop
     </div> : null}
     <PracticeButton topic={topic} onPractice={onPractice} />
     <MicroGameButton topic={topic} onPlay={onPlay} />
+    <WatchVideoButton topic={topic} onWatch={onWatch} />
     {result === "ok" ? <p className="diag-check-ok" role="status">答对了，真棒！继续练一练巩固一下吧。</p> : null}
     {result === "no" ? <div className="diag-traceback" role="status">
       <strong>先补前面的知识点</strong>
@@ -197,6 +228,7 @@ function DiagnosticSelfCheck({ topic, onPractice, onPlay }: { topic: TaxonomyTop
         <p className="lesson-topic-diag">诊断题：{t.diagnostic_question.question}</p>
         <details><summary>看答案</summary><p>{t.diagnostic_question.answer}</p></details>
         <PracticeButton topic={t} onPractice={onPractice} />
+        <WatchVideoButton topic={t} onWatch={onWatch} />
         {i === chain.length - 1 ? <MicroGameButton topic={t} onPlay={onPlay} /> : null}
       </li>)}</ol>}
     </div> : null}
@@ -229,7 +261,7 @@ function ModelProblem({ topics }: { topics: TaxonomyTopic[] }) {
 
 /** 单元讲义：本单元知识点按先修边拓扑排序，每点一节；
  *  串联文字只写先修边事实（“先学 XX，再学 YY”），顺序本身就是“串”。 */
-export function UnitHandout({ topics, onPractice, onPlay }: { topics: TaxonomyTopic[]; onPractice: (t: TaxonomyTopic) => void; onPlay: (t: TaxonomyTopic) => void }) {
+export function UnitHandout({ topics, onPractice, onPlay, onWatch }: { topics: TaxonomyTopic[]; onPractice: (t: TaxonomyTopic) => void; onPlay: (t: TaxonomyTopic) => void; onWatch: (t: TaxonomyTopic) => void }) {
   const sorted = useMemo(() => topoSortTopics(topics), [topics]);
   return <div className="lesson-handout" aria-label="单元讲义">
     <ModelProblem topics={sorted} />
@@ -245,6 +277,7 @@ export function UnitHandout({ topics, onPractice, onPlay }: { topics: TaxonomyTo
         <details><summary>看答案</summary><p>{t.diagnostic_question.answer}</p></details>
         <PracticeButton topic={t} onPractice={onPractice} />
         <MicroGameButton topic={t} onPlay={onPlay} />
+        <WatchVideoButton topic={t} onWatch={onWatch} />
       </li>;
     })}</ol>
   </div>;
@@ -271,6 +304,7 @@ function LessonSession({ demo, grade, unitTitle, unitId, onBack, preset }: Lesso
   const [lastWrong, setLastWrong] = useState<QuizRecord | undefined>();
   const [practiceTopic, setPracticeTopic] = useState<TaxonomyTopic | null>(null);
   const [gameTopic, setGameTopic] = useState<TaxonomyTopic | null>(null);
+  const [videoTopic, setVideoTopic] = useState<TaxonomyTopic | null>(null);
   const [handout, setHandout] = useState(false);
   const steps = useMemo(() => lessonScript(demo, params, grade, tutor.variant), [demo, params, grade, tutor.variant]);
   const unitTopics = useMemo(() => (unitId ? topicsByUnit(unitId) : []), [unitId]);
@@ -282,6 +316,9 @@ function LessonSession({ demo, grade, unitTitle, unitId, onBack, preset }: Lesso
   // 微闯关面板同样挂在知识点列表之后，点开也滚到跟前。
   const gameRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (gameTopic) gameRef.current?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" }); }, [gameTopic, reduceMotion]);
+  // 讲解视频面板同样挂在知识点列表之后，点开也滚到跟前。
+  const videoRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (videoTopic) videoRef.current?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" }); }, [videoTopic, reduceMotion]);
   const stepsRef = useRef(steps);
   stepsRef.current = steps;
   const live = useRef(player);
@@ -433,13 +470,14 @@ function LessonSession({ demo, grade, unitTitle, unitId, onBack, preset }: Lesso
         <button type="button" aria-pressed={!handout} onClick={() => setHandout(false)}>逐点自测</button>
         <button type="button" aria-pressed={handout} onClick={() => setHandout(true)}>单元讲义</button>
       </div>
-      {handout ? <UnitHandout topics={unitTopics} onPractice={setPracticeTopic} onPlay={setGameTopic} />
+      {handout ? <UnitHandout topics={unitTopics} onPractice={setPracticeTopic} onPlay={setGameTopic} onWatch={setVideoTopic} />
         : <ol>{unitTopics.map((t) => <li key={t.id}>
           <strong>{t.name}</strong>
           <ul>{t.mastery_criteria.map((c) => <li key={c}>{c}</li>)}</ul>
-          <DiagnosticSelfCheck topic={t} onPractice={setPracticeTopic} onPlay={setGameTopic} />
+          <DiagnosticSelfCheck topic={t} onPractice={setPracticeTopic} onPlay={setGameTopic} onWatch={setVideoTopic} />
         </li>)}</ol>}
     </section> : null}
+    {videoTopic ? <div ref={videoRef}><LessonVideoPanel topic={videoTopic} onClose={() => setVideoTopic(null)} /></div> : null}
     {gameTopic ? <div ref={gameRef}><MicroGamePanel topic={gameTopic} onClose={() => setGameTopic(null)} onPractice={(t) => { setGameTopic(null); setPracticeTopic(t); }} /></div> : null}
     {practiceTopic ? <div ref={practiceRef}><TopicPractice topicId={practiceTopic.id} topicName={practiceTopic.name} onClose={() => setPracticeTopic(null)} onRecord={(ok) => { useMath.getState().recordPracticeAnswer(ok); }} /></div> : null}
     <div ref={quizRef}>{showQuiz ? <Quiz demo={demo} grade={grade} nextLevel={tutor.level} setNextLevel={(level) => setTutor((t) => ({ ...t, level }))} nonce={quizNonce} onRecord={(r) => { aiRequests.cancel(); if (!r.ok) setLastWrong(r); useMath.getState().recordPracticeAnswer(r.ok, demo); }} />

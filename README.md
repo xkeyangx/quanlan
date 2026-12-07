@@ -1,6 +1,6 @@
 # 全览数学
 
-当前版本：**v0.25.1**。对外产品名为「全览数学」。仓库名已改为 quanlan，内部标识仍为 kaiqiao；历史名称「开窍」「开窍数学」的许可说明见下方。
+当前版本：**v0.25.2**。对外产品名为「全览数学」。仓库名已改为 quanlan，内部标识仍为 kaiqiao；历史名称「开窍」「开窍数学」的许可说明见下方。
 
 适合家长陪练的小学数学网页工具。先选年级，再完成一组练习；答错时看解析、做同考点巩固，最后导出学情。
 
@@ -20,7 +20,7 @@
 
 第一次使用请看[使用指南](USAGE.md)：按年级选择题库或互动课，三年级可从理解实验室开始；包含操作、计分、备份迁移和问题反馈方法。
 
-GitHub 的 v0.25.1 源码归档附带同版本的公开静态产物。将归档中的 `site/www.yanghat.cn/` 作为本地 HTTP 服务根目录，打开 `/?practice=1` 即可练习。
+GitHub 的 v0.25.2 源码归档附带同版本的公开静态产物。将归档中的 `site/www.yanghat.cn/` 作为本地 HTTP 服务根目录，打开 `/?practice=1` 即可练习。
 
 离线使用：直接打开单文件版 `site/www.yanghat.cn/app/offline.html`（也可在本地 `npm run release` 后取 `docs/offline.html`，两者相同）。也可以把 `docs/` 部署到静态网页服务，访问 `index.html`。旧版下载包不会自动升级。
 
@@ -79,7 +79,7 @@ npm run test:state  # 单独运行题目生命周期与 AI 竞态回归（同样
 GitHub 的自动 ZIP 没有 `.git`，可直接使用内附的静态站点和单文件离线页。发布清单通过 Git 索引列出源文件，重新构建请克隆对应标签。
 
 ```bash
-git clone --branch v0.25.1 --single-branch https://github.com/yanggekey/quanlan.git
+git clone --branch v0.25.2 --single-branch https://github.com/yanggekey/quanlan.git
 cd quanlan
 npm ci
 TOPUP_OPEN=false npm run release
