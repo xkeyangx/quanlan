@@ -47,16 +47,45 @@ export function writeArchive(storage: StorageAccess, writes: Writes): void {
   }
 }
 
-export function withArchiveLock<T>(key: string, action: () => T, failed: (error: unknown) => T): T | Promise<T> {
-  const locks = typeof window === "undefined" ? undefined : window.navigator.locks;
+function archiveLocks(): LockManager | undefined {
+  const scope = globalThis as typeof globalThis & { window?: Window };
+  return scope.window?.navigator?.locks;
+}
+
+function lockDenied(error: unknown): boolean {
+  return error instanceof DOMException && ["SecurityError", "NotSupportedError", "AbortError"].includes(error.name);
+}
+
+/**
+ * 锁只用于互斥。sync 为 true 时（切后台、关闭页面、建立基线），读-比较-写必须在本次调用里完成：
+ * 回调延后、拿不到锁或被中止（含 AbortError）时，仍执行同一段 action，不把中止当成保存失败。
+ */
+export function withArchiveLock<T>(key: string, action: () => T, failed: (error: unknown) => T, sync = false): T | Promise<T> {
+  const locks = archiveLocks();
   if (!locks) return action();
+  if (sync) {
+    let ran = false;
+    let result = undefined as T;
+    const once = () => {
+      if (ran) return result;
+      ran = true;
+      result = action();
+      return result;
+    };
+    try {
+      const pending = locks.request(key, () => once());
+      if (ran) return result;
+      void Promise.resolve(pending).catch(() => { if (!ran) once(); });
+      return once();
+    } catch { return once(); }
+  }
   let entered = false;
   return locks.request(key, () => {
     entered = true;
     return action();
   }).catch((error: unknown) => {
-    // 某些浏览器在本地文件或存储受限时提供接口，但拒绝加锁。
-    if (!entered && error instanceof DOMException && ["SecurityError", "NotSupportedError"].includes(error.name)) return action();
+    // 某些浏览器在本地文件或存储受限时提供接口，但拒绝加锁。被中止时也要完成同一段写入。
+    if (!entered && lockDenied(error)) return action();
     return failed(error);
   });
 }

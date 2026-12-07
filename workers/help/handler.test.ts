@@ -118,6 +118,21 @@ test('预留额使用固定输入输出价格',async()=>{
 
 const message=(role:string,content='好')=>({role,content});
 const v2=(messages:any)=>({v:2,messages});
+test('隐私问题不答成导出备份，付费问题说明充值未开放', async () => {
+ const privacy = '不收集个人信息，练习记录只保存在本机；客服提问发送前会自动隐去疑似姓名电话等，请勿填写。';
+ const topup = '充值暂未开放，免费练习不需要付费。';
+ for (const q of ['会不会记录我的电话', '会记录我的姓名吗', '住址要填吗', '会收集个人信息吗']) {
+  const body = await (await call(req({v:1, q}))).json();
+  assert.equal(body.reason, 'faq');
+  assert.equal(body.answer, privacy, q);
+  assert.doesNotMatch(body.answer, /导出备份/);
+ }
+ for (const q of ['怎么付费', '收费吗', '怎么充值', '多少钱']) {
+  const body = await (await call(req({v:1, q}))).json();
+  assert.equal(body.answer, topup, q);
+  assert.doesNotMatch(body.answer, /不需要注册/);
+ }
+});
 test('本站问答按最后一条问题回答，未知问题给出帮助入口', async () => {
  const history = [message('user','要注册吗？'), message('assistant','不需要注册。')];
  const backup = await call(req(v2([...history, message('user','换设备前怎么办？')])));

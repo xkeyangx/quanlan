@@ -124,7 +124,7 @@ wrangler d1 execute kaiqiao_help --remote --command "SELECT * FROM help_spend OR
 
 白名单是 `workers/metrics/handler.js` 的 `SERVER_EVENTS`，由 `recordServerEvent` 写入；`/e` 的客户端白名单不含这些事件，浏览器无法伪造。数据点不含问题、回答、上游错误信息、IP、UA 或任何请求头；正常回答和 4xx 拒绝不计数。未绑定 `METRICS` 或写入失败时静默跳过，不影响兜底答复。`node scripts/metrics-sql.mjs` 生成的查询已按事件分组，`help_fallback_*` 行即故障次数；`upstream` 连续出现通常意味着密钥、余额或模型名有问题，`cap` 意味着当日额度用完。
 
-回滚：删掉 `.env.production` 里的 `VITE_HELP_ENDPOINT` 行（或单次 `VITE_HELP_ENDPOINT= npm run release`），保留 `VITE_EVENT_ENDPOINT=/e`，重新 release 后运行 `npm run deploy:site`（函数始终部署），前端即隐藏。管理员删除 `DEEPSEEK_API_KEY` secret 后，服务端合法请求返回 unconfigured 兜底且不写 D1、不调用上游。
+回滚：删掉 `.env.production` 里的 `VITE_HELP_ENDPOINT` 行（或单次 `VITE_HELP_ENDPOINT= npm run release`），保留 `VITE_EVENT_ENDPOINT=/e`，重新 release 后运行 `npm run deploy:site`（函数始终部署），前端即隐藏。默认不设置 `HELP_UPSTREAM_ENABLED=1` 即走本站常见问题，不写 D1、不调用上游；只有该变量为字符串 `1` 且缺少 `DEEPSEEK_API_KEY` 或 `HELP_DB` 时，合法请求才返回 unconfigured。
 
 本地验证用 `node scripts/check-help-client.mjs` 在临时目录构建应用，通过 Playwright 检查开关、本站问答和模拟上游答复。`node scripts/check-help-pagesdev.mjs` 使用 wrangler 4 和临时本地 D1，默认验证本站问答、错误状态、静态头与旧重定向。`WRANGLER` 可指定二进制，默认 `/tmp/wrangler4/node_modules/.bin/wrangler`。仅管理员明确授权后才可运行 `HELP_REAL_ONCE=1` 模式，该模式会开启上游并使用父进程环境里的密钥发送一次真实提问。
 
@@ -132,7 +132,7 @@ wrangler d1 execute kaiqiao_help --remote --command "SELECT * FROM help_spend OR
 
 ## 家长手动充值
 
-首页页脚点「家长充值」进入 `/topup`（Pages 会跳到 `/topup/`）。请家长操作，小朋友不要自己付款。发布开关 `TOPUP_OPEN` 默认关闭：不设置时写出 `export default false`，发布目录不带收款码。仅精确设置 `TOPUP_OPEN=true` 才打开并复制收款码。关闭时免费练习不需要付费，已付款家长可联系客服全额退款。以下是显式开放时保留的流程：输入 1–50 正整数元，页面生成订单号和应付金额；整数元×100点，另加1–9分仅用于对账，不折算点数。家长用微信收款码付款，金额按页面填写，付款备注填订单号；付款后加页脚客服微信发送订单号，核账后领取充值码，再回同一浏览器输入兑换。单笔最多 50 元。点数暂时还不能使用，功能上线前请按需充值；兑换前可联系客服全额退款。点数目前没有可消费功能，平台AI尚未上线，免费练习不需要充值。下单、删除和兑换串行写本机记录：有 Web Locks 时整段放在同一把锁里；没有锁时若发现其他标签写过记录，就重新读取并重放本次修改后再写回，避免同一码双记或用旧快照盖掉已兑换订单。
+直接打开 `/topup`（Pages 会跳到 `/topup/`）。请家长操作，小朋友不要自己付款。发布开关 `TOPUP_OPEN` 默认关闭：不设置时写出 `export default false`，发布目录不带收款码。仅精确设置 `TOPUP_OPEN=true` 才打开并复制收款码。关闭时免费练习不需要付费，已付款家长可联系客服全额退款。以下是显式开放时保留的流程：输入 1–50 正整数元，页面生成订单号和应付金额；整数元×100点，另加1–9分仅用于对账，不折算点数。家长用微信收款码付款，金额按页面填写，付款备注填订单号；付款后加页脚客服微信发送订单号，核账后领取充值码，再回同一浏览器输入兑换。单笔最多 50 元。点数暂时还不能使用，功能上线前请按需充值；兑换前可联系客服全额退款。点数目前没有可消费功能，平台AI尚未上线，免费练习不需要充值。下单、删除和兑换串行写本机记录：有 Web Locks 时整段放在同一把锁里；没有锁时若发现其他标签写过记录，就重新读取并重放本次修改后再写回，避免同一码双记或用旧快照盖掉已兑换订单。
 
 点数余额和充值订单保存在本机浏览器，导出的练习备份包含余额、订单和兑换标记。换设备、换浏览器或清缓存前请先导出，再从备份恢复。公钥在 `www.yanghat.cn/topup-config.js`，只供浏览器验证P-256签名；私钥与签发工具只在仓库外，由管理员保管，不提交、不部署。签发前必须核对微信实际收款金额、零头和备注订单号。协议与威胁模型见 [topup-code.md](topup-code.md)：签名只防普通伪造和串用，懂技术的人仍能改本机存储，不能把余额当可信服务端账本。
 

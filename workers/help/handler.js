@@ -14,10 +14,14 @@ const headers = {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','
 const reply = (status, extra = {}) => new Response(null,{status,headers:{...headers,...extra}});
 const json = (data) => new Response(JSON.stringify({v:1,...data}),{headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 const fallback = (reason, answer = FALLBACK_TEXT) => json({source:'fallback',reason,answer});
-// 首页「常见问题」里的注册、练习年级与备份说明。
+// 本站常见问题按顺序匹配：隐私和充值优先于「记录 / 免费」，避免抢答。
+const privacyAnswer = '不收集个人信息，练习记录只保存在本机；客服提问发送前会自动隐去疑似姓名电话等，请勿填写。';
+const topupAnswer = '充值暂未开放，免费练习不需要付费。';
 const faq = [
+  [/电话|姓名|住址|个人信息|记录我的/, privacyAnswer],
+  [/付费|收费|充值|多少钱/, topupAnswer],
   [/记录|备份|换设备|换浏览器|缓存/, '练习记录留在当前浏览器。要换设备或清理浏览器，先到「学情」点「导出备份」。'],
-  [/注册|登录|免费|收费|付费/, '不需要注册。选好年级和题型，就可以免费练习。'],
+  [/注册|登录|免费/, '不需要注册。选好年级和题型，就可以免费练习。'],
   [/开始|怎么练|年级|适合谁|适合哪些/, '在首页点「开始今天的练习」，再选年级和题型。这里适合小学一至六年级的孩子。']
 ];
 const faqFallback = '你可以到首页看常见问题，也可以发邮件到 hello@yanghat.cn 寻求帮助。';

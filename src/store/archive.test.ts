@@ -137,7 +137,7 @@ test("课堂写入每日题数失败时，课堂和损坏原文的副本一同�
   assert.equal(read(ACTIVITY_KEY)[todayStamp()].n, 1);
 });
 
-test("预览后取消没有写入，确认恢复保留本机愿望、口令、点数和订单", () => {
+test("读入备份后不调用 restore 时存储不变，确认恢复才写入并保留本机愿望、口令、点数和订单", () => {
   const local = emptyPersist();
   local.wishes = { ...local.wishes, balance: 9, pin: "2580", wishes: [{ id: "local", text: "读一本书", price: 3, createdAt: 1 }] };
   storage.set(SAVE_KEY, JSON.stringify({ ...local, archiveEpoch: 2, revision: 7 }));
@@ -145,7 +145,8 @@ test("预览后取消没有写入，确认恢复保留本机愿望、口令、�
   storage.set(TOPUP_KEY, points);
   const tab = open();
   const before = new Map(storage);
-  backup();
+  const preview = backup();
+  assert.equal(preview.data.stats.answered, 2);
   assert.deepEqual(storage, before);
   assert.equal(attempted.length, 0);
   const { data, extras } = backup();
@@ -168,6 +169,92 @@ test("恢复写入最后一个侧账失败后，五键和代际回滚", () => {
   assert.deepEqual(storage, before);
   assert.equal(tab.getState().revision, 1);
   assert.equal(tab.getState().archiveEpoch, 0);
+});
+
+function useLocks(request: (name: string, callback: () => unknown) => Promise<unknown>) {
+  const had = Object.prototype.hasOwnProperty.call(globalThis, "window");
+  const previous = had ? Object.getOwnPropertyDescriptor(globalThis, "window") : undefined;
+  Object.defineProperty(globalThis, "window", { configurable: true, writable: true, value: { navigator: { locks: { request } } } });
+  return () => {
+    if (previous) Object.defineProperty(globalThis, "window", previous);
+    else delete (globalThis as { window?: unknown }).window;
+  };
+}
+
+test("基线未建立时先隐藏或先改年级，不会误报只读", () => {
+  const saved = { ...emptyPersist(), xp: 40, selectedGrade: 2 as const };
+  storage.set(SAVE_KEY, JSON.stringify(saved));
+  const hidden = createMathStore();
+  assert.equal(hidden.getState().persist(undefined, true), false);
+  assert.equal(hidden.getState().archiveStale, false);
+  assert.equal(hidden.getState().storageBlocked, false);
+  assert.equal(hidden.getState().storageError, null);
+  assert.equal(JSON.parse(storage.get(SAVE_KEY)!).xp, 40);
+  hidden.getState().hydrate();
+  assert.equal(hidden.getState().archiveStale, false);
+  assert.equal(hidden.getState().storageBlocked, false);
+  assert.equal(hidden.getState().xp, 40);
+  assert.equal(hidden.getState().selectedGrade, 2);
+
+  storage.set(SAVE_KEY, JSON.stringify(saved));
+  const graded = createMathStore();
+  graded.getState().setGrade(6);
+  assert.equal(graded.getState().archiveStale, false);
+  assert.equal(graded.getState().storageBlocked, false);
+  assert.equal(graded.getState().storageError, null);
+  assert.equal(JSON.parse(storage.get(SAVE_KEY)!).selectedGrade, 2);
+  assert.equal(JSON.parse(storage.get(SAVE_KEY)!).xp, 40);
+  graded.getState().hydrate();
+  assert.equal(graded.getState().archiveStale, false);
+  assert.equal(graded.getState().xp, 40);
+  assert.equal(graded.getState().selectedGrade, 2);
+});
+
+test("切后台时锁回调延后，有修改同步写入，未修改不写", () => {
+  const tab = open();
+  const callbacks: Array<() => unknown> = [];
+  const restore = useLocks((_name, callback) => {
+    callbacks.push(callback);
+    return new Promise(() => {});
+  });
+  try {
+    assert.equal(tab.getState().persist(undefined, true), true);
+    assert.equal(attempted.length, 0);
+    tab.getState().recordPracticeAnswer(true, "make-ten");
+    assert.equal(storage.has(ACTIVITY_KEY), false);
+    assert.equal(storage.has(CLASS_LOG_KEY), false);
+    assert.equal(tab.getState().persist(undefined, true), true);
+    assert.equal(read(ACTIVITY_KEY)[todayStamp()].n, 1);
+    assert.equal(read(CLASS_LOG_KEY)["make-ten"].attempts, 1);
+    assert.equal(tab.getState().archiveStale, false);
+    assert.equal(tab.getState().storageError, null);
+    const writes = attempted.length;
+    assert.ok(writes > 0);
+    for (const callback of callbacks) callback();
+    assert.equal(attempted.length, writes);
+    assert.equal(read(ACTIVITY_KEY)[todayStamp()].n, 1);
+  } finally { restore(); }
+});
+
+test("切后台时锁请求以 AbortError 拒绝，有修改同步写入，未修改不写", async () => {
+  const tab = open();
+  const restore = useLocks(() => Promise.reject(new DOMException("The operation was aborted.", "AbortError")));
+  try {
+    const before = storage.get(SAVE_KEY);
+    assert.equal(tab.getState().persist(undefined, true), true);
+    assert.equal(storage.get(SAVE_KEY), before);
+    assert.equal(attempted.length, 0);
+    tab.setState({ muted: true });
+    assert.equal(tab.getState().persist(undefined, true), true);
+    assert.equal(JSON.parse(storage.get(SAVE_KEY)!).muted, true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(tab.getState().storageError, null);
+    assert.equal(tab.getState().archiveStale, false);
+    assert.equal(JSON.parse(storage.get(SAVE_KEY)!).muted, true);
+    const writes = attempted.length;
+    assert.equal(tab.getState().persist(undefined, true), true);
+    assert.equal(attempted.length, writes);
+  } finally { restore(); }
 });
 
 test("同题重复提交时主档与每日题数只记录一次", () => {

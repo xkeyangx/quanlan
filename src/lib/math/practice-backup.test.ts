@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPracticeBackup, readPracticeBackup, BACKUP_LIMIT, backupFilename } from './practice-backup.ts';
-import { emptyPersist, SAVE_KEY, TOPUP_KEY, exportBackup, readBackup } from './save.ts';
+import { emptyPersist, SAVE_KEY, TOPUP_KEY, exportBackup, rawArchiveForDownload, readBackup } from './save.ts';
 import { REVIEW_CONTENT_KEY, REVIEW_SCHEDULE_KEY } from './review.ts';
 import { CLASS_LOG_KEY } from '../lesson/class-log.ts';
 import { ACTIVITY_KEY } from '../activity.ts';
@@ -9,6 +9,22 @@ const data = () => ({ [SAVE_KEY]: emptyPersist(), [CLASS_LOG_KEY]: {}, [ACTIVITY
 const backup = () => createPracticeBackup(data(), 'https://yanghat.cn', '2026-10-29T00:00:00.000Z');
 test('导出信封与五键白名单', () => { const b = createPracticeBackup({ ...data(), 'kaiqiao-ai': 'secret' }, 'https://yanghat.cn'); assert.equal(b.app, 'kaiqiao'); assert.equal(b.kind, 'practice-backup'); assert.equal(b.version, 2); assert.equal(Object.keys(b.data).length, 5); assert.ok(!('kaiqiao-ai' in b.data)); });
 test('往返', () => { const b = backup(), r = readPracticeBackup(JSON.stringify(b)); assert.deepEqual(r.data, emptyPersist()); assert.deepEqual(r.extras, { classLog: {}, activity: {}, review: { content: {}, schedule: {} } }); });
+test('存储被拦时下载原始存档去掉家长口令', () => {
+  const save = emptyPersist();
+  save.wishes = { ...save.wishes, pin: '2580', balance: 4, wishes: [{ id: 'wish', text: '去公园', price: 3, createdAt: 1 }] };
+  const raw = JSON.stringify({ ...save, revision: 3 });
+  const text = rawArchiveForDownload(raw);
+  const downloaded = JSON.parse(text);
+  assert.equal(Object.hasOwn(downloaded.wishes, 'pin'), false);
+  assert.equal(downloaded.wishes.balance, 4);
+  assert.equal(downloaded.wishes.wishes[0].text, '去公园');
+  assert.equal(downloaded.revision, 3);
+  assert.equal(save.wishes.pin, '2580');
+  assert.match(raw, /2580/);
+  assert.doesNotMatch(text, /2580/);
+  assert.equal(rawArchiveForDownload('not-json'), 'not-json');
+  assert.equal(rawArchiveForDownload(text), text);
+});
 test('导出省略家长口令，重新读入时保留愿望记录和余额', () => {
   const save = emptyPersist();
   save.wishes = { ...save.wishes, pin: '2580', balance: 4, wishes: [{ id: 'wish', text: '去公园', price: 3, createdAt: 1 }] };

@@ -48,16 +48,20 @@ export function Game() {
     return () => { mounted = false; };
   }, [hydrate]);
   useEffect(() => {
-    const onHide = () => { if (document.visibilityState === "hidden") persist(); };
+    // 切后台、关闭页面都在这次调用里写完。锁只负责互斥，不能等异步回调。
+    const flush = () => { persist(undefined, true); };
+    const onHide = () => { if (document.visibilityState === "hidden") flush(); };
     const onStorage = (event: StorageEvent) => {
       if ((event.key === null || event.key === SAVE_KEY) && event.storageArea === safeLocalStorage()) {
         useMath.getState().checkArchive();
       }
     };
     document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", flush);
     window.addEventListener("storage", onStorage);
     return () => {
       document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", flush);
       window.removeEventListener("storage", onStorage);
     };
   }, [persist]);

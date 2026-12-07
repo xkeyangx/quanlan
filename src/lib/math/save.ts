@@ -236,6 +236,15 @@ export function backupSaveData(save: PersistShape) {
   return { ...save, wishes };
 }
 
+/** 下载原始存档前去掉家长口令，和导出备份同一套逻辑。读不出愿望结构时保持原文。 */
+export function rawArchiveForDownload(raw: string): string {
+  try {
+    const data = JSON.parse(raw) as unknown;
+    if (record(data) && record(data.wishes) && Object.hasOwn(data.wishes, "pin")) return JSON.stringify(backupSaveData(data as PersistShape));
+  } catch { /* 不是 JSON 时原样下载 */ }
+  return raw;
+}
+
 export function parseBackupSave(data: unknown): PersistShape {
   // 新备份省略口令字段，读取旧备份时也不带入文件里的口令。
   if (record(data) && record(data.wishes) && !Object.hasOwn(data.wishes, "pin")) {

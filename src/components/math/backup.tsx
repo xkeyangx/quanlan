@@ -8,7 +8,7 @@ import { useRef, useState, type ChangeEvent } from "react";
 import { Download, FolderOpen, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { downloadText } from "@/lib/download";
-import { SAVE_KEY, TOPUP_KEY, UNREADABLE_KEY, parseTopup } from "@/lib/math/save";
+import { SAVE_KEY, TOPUP_KEY, UNREADABLE_KEY, parseTopup, rawArchiveForDownload } from "@/lib/math/save";
 import { todayStamp } from "@/lib/math/progress";
 import { useMath } from "@/store/math";
 
@@ -80,7 +80,7 @@ export function Backup() {
           try { downloadText(`全览数学-原始复习存档-${todayStamp()}.json`, JSON.stringify({ content: localStorage.getItem(REVIEW_CONTENT_KEY), schedule: localStorage.getItem(REVIEW_SCHEDULE_KEY) }, null, 2), "application/json;charset=utf-8"); }
           catch { note("浏览器不允许读取复习存档。", true); }
         }}>下载原始复习存档</Button> : null}
-        {rawCopy ? <Button variant="outline" className="text-xs" onClick={() => { downloadText(`全览数学-原始存档-${todayStamp()}.json`, rawCopy, "application/json;charset=utf-8"); note("已下载无法完整读取的原始存档，请保存好；需要修复时把它发给开发者。"); }}><Download />下载原始存档</Button> : null}
+        {rawCopy ? <Button variant="outline" className="text-xs" onClick={() => { downloadText(`全览数学-原始存档-${todayStamp()}.json`, rawArchiveForDownload(rawCopy), "application/json;charset=utf-8"); note("已下载无法完整读取的原始存档，请保存好；需要修复时把它发给开发者。"); }}><Download />下载原始存档</Button> : null}
         <input ref={fileInput} aria-label="选择备份文件" className="hidden" type="file" accept=".json,application/json" disabled={archiveStale || reading || restoring} onChange={(e) => void onFile(e)} />
       </div>
       {pending ? (

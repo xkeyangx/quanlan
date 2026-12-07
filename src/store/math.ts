@@ -123,7 +123,8 @@ type MathState = PersistShape & {
   restore: (data: PersistShape, extras?: BackupExtras | null) => boolean | Promise<boolean>;
   hydrate: () => void | Promise<void>;
   checkArchive: () => void | Promise<void>;
-  persist: (update?: SideUpdate) => boolean | Promise<boolean>;
+  /** 第二个参数为 true 时（切后台、关闭页面）在本次调用里完成读-比较-写。 */
+  persist: (update?: SideUpdate, sync?: boolean) => boolean | Promise<boolean>;
   backupSnapshot: () => BackupSnapshot | Promise<BackupSnapshot>;
   setMuted: (muted: boolean) => void;
   go: (screen: Screen) => void;
@@ -268,11 +269,20 @@ const archiveActions: StateCreator<MathState, [], [], ArchiveActions> = (set, ge
     JSON.stringify(slicePersist(state)), JSON.stringify(review.content), JSON.stringify(review.schedule),
   ] as const;
   let diskSave: string | null = null;
+  /** 已经有过一次同步读取并记下磁盘文本。此前的差异不是「别的页面更新了」。 */
+  let baselineReady = false;
+  /** 磁盘内容已经装入内存，或本页已把内存写进原本为空的磁盘。此前不能覆盖已有存档。 */
+  let canSave = false;
   let saved = snapshot(emptyPersist(), emptyReview());
   let pending: SideUpdate[] = [];
 
   const current = () => {
     if (get().archiveStale) return false;
+    if (!baselineReady) {
+      // 基线还没在同一次读取里定下来时，磁盘上的存档不能当成其他页面刚写过。
+      try { if (localStorage.getItem(SAVE_KEY) === null) return true; } catch { return false; }
+      return false;
+    }
     // 原始文本也用于识别旧版页面或存储清除造成的修改。
     if (localStorage.getItem(SAVE_KEY) === diskSave) return true;
     set({ archiveStale: true, storageBlocked: true, storageError: "另一个页面更新了学习记录，请刷新后继续" });
@@ -297,6 +307,8 @@ const archiveActions: StateCreator<MathState, [], [], ArchiveActions> = (set, ge
       [SAVE_KEY, main], [REVIEW_CONTENT_KEY, data[1]], [REVIEW_SCHEDULE_KEY, data[2]], ...side,
     ]));
     diskSave = main;
+    baselineReady = true;
+    canSave = true;
     saved = data;
     pending = [];
     return true;
@@ -306,7 +318,8 @@ const archiveActions: StateCreator<MathState, [], [], ArchiveActions> = (set, ge
     hydrate: () => {
       if (get().archiveStale) return;
       const cannotRead = () => { set({ storageError: "浏览器不允许读取本机存储（可能是隐私模式或禁用了网站数据）。当前练习不会保存。", storageBlocked: true, storageNotice: null }); };
-      return withArchiveLock(SAVE_KEY, () => {
+      // 基线在这次调用里同步读定，不等锁回调。锁只互斥；回调延后时仍先读、先记下。
+      const load = () => {
         if (get().archiveStale) return;
         const apply = (data: PersistShape, storageNotice: string | null) => {
           const content = localStorage.getItem(REVIEW_CONTENT_KEY);
@@ -317,9 +330,11 @@ const archiveActions: StateCreator<MathState, [], [], ArchiveActions> = (set, ge
           const { revision, archiveEpoch } = archiveMetadata(diskSave);
           saved = snapshot({ ...data, lantern }, reviewData);
           pending = [];
+          canSave = true;
           set({ ...data, lantern, reviewData, revision, archiveEpoch, storageError: null, storageBlocked: false, storageNotice });
         };
         try { diskSave = localStorage.getItem(SAVE_KEY); } catch { cannotRead(); return; }
+        baselineReady = true;
         let json: unknown;
         let data: PersistShape;
         let notice: string | null = null;
@@ -338,16 +353,24 @@ const archiveActions: StateCreator<MathState, [], [], ArchiveActions> = (set, ge
         try { apply(data, notice); } catch {
           set({ storageError: "复习存档无法读取，已保护原数据。请先导出原始存档。", storageBlocked: true, storageNotice: null });
         }
-      }, cannotRead);
+      };
+      return withArchiveLock(SAVE_KEY, load, cannotRead, true);
     },
     checkArchive: () => withArchiveLock(SAVE_KEY, () => {
       try { current(); } catch { /* 读取受限时保留已有提示 */ }
     }, () => {}),
-    persist: (update) => {
+    persist: (update, sync = false) => {
       if (get().storageBlocked) return false;
+      // 还没装入磁盘存档时，隐藏或改年级都不能覆盖已有记录，也不标成只读。
+      if (!canSave) {
+        try {
+          const existing = baselineReady ? diskSave : localStorage.getItem(SAVE_KEY);
+          if (existing !== null) return false;
+        } catch { /* 读失败时仍尝试保存，由下面的路径给出提示 */ }
+      }
       if (update) pending.push(update);
       const saveFailed = (error: unknown) => failed("浏览器未能保存进度。请在学情页导出备份，避免关闭后丢失。", error);
-      return withArchiveLock(SAVE_KEY, () => {
+      const write = () => {
         if (get().storageBlocked) return false;
         try {
           if (!current()) return false;
@@ -358,7 +381,8 @@ const archiveActions: StateCreator<MathState, [], [], ArchiveActions> = (set, ge
           set({ revision: state.revision + 1, storageError: null });
           return true;
         } catch (error) { return saveFailed(error); }
-      }, saveFailed);
+      };
+      return withArchiveLock(SAVE_KEY, write, saveFailed, sync);
     },
     backupSnapshot: () => withArchiveLock(SAVE_KEY, () => {
       if (get().storageBlocked || !current()) throw new Error("请检查本机学习记录后再导出。");
