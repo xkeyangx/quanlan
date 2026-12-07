@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { useMath } from "./math.ts";
+import { createMathStore } from "./math.ts";
 import { SAVE_KEY, SAVE_VERSION, UNREADABLE_KEY, emptyPersist, exportBackup, importBackup, parseSave, readBackup, salvageSave } from "../lib/math/save.ts";
 import { CLASS_LOG_KEY, loadClassLog, recordAnswer } from "../lib/lesson/class-log.ts";
 import { ACTIVITY_KEY, loadActivity, recordActivity } from "../lib/activity.ts";
@@ -12,6 +12,7 @@ import { todayStamp } from "../lib/math/progress.ts";
 import { AI_STORAGE_KEY, loadAiConfig } from "../lib/lesson/ai.ts";
 
 type Store = Map<string, string>;
+let useMath: ReturnType<typeof createMathStore>;
 let storage: Store;
 let failWrites: (key: string) => boolean;
 function kv(map: Store) {
@@ -25,7 +26,7 @@ beforeEach(() => {
   storage = new Map();
   failWrites = () => false;
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: kv(storage) });
-  useMath.setState({ ...useMath.getInitialState(), ...emptyPersist() }, true);
+  useMath = createMathStore();
 });
 const state = () => useMath.getState();
 
@@ -44,7 +45,7 @@ describe("旧版本存档升级", () => {
     state().hydrate();
     assert.equal(state().storageBlocked, false); assert.equal(state().storageError, null); assert.equal(state().storageNotice, null);
     assert.equal(state().stats.answered, 37); assert.equal(state().xp, 150); assert.equal(state().wrong.length, 1); assert.equal(state().stars["warmup:2"], 2);
-    state().persist();
+    state().setMuted(!state().muted);
     const saved = JSON.parse(storage.get(SAVE_KEY)!);
     assert.equal(saved.version, SAVE_VERSION);
     assert.deepEqual(saved.stats, { answered: 37, correct: 30 }); assert.equal(saved.wrong[0].prompt, "37 + 48 = ?"); assert.equal(saved.sprintBest, 12);
@@ -89,7 +90,7 @@ describe("损坏或异常的存档", () => {
     assert.equal(storage.get(UNREADABLE_KEY), raw, "原始存档另存");
     assert.equal(state().stats.answered, 37); assert.equal(state().xp, 0); assert.deepEqual(state().stars, { "warmup:1": 3 });
     assert.equal(state().wrong.length, 1); assert.equal(state().selectedGrade, 4); assert.deepEqual(state().dailyByGrade, { "4": "2026-09-21" });
-    state().persist();
+    state().setMuted(!state().muted);
     assert.doesNotThrow(() => parseSave(JSON.parse(storage.get(SAVE_KEY)!)));
     assert.equal(storage.get(UNREADABLE_KEY), raw, "写回后副本仍在");
     // 再次打开不会再提示，也不会重复另存
@@ -166,6 +167,7 @@ describe("课堂记录、一周记录、AI 设置的容错", () => {
     const today = todayStamp();
     const file = exportBackup({ ...emptyPersist(), xp: 80, selectedGrade: 5 }, { classLog: { "fraction-mul": { attempts: 3, correct: 3, lastAt: 9 } }, activity: { [today]: { n: 1, ok: 1 }, "2000-01-01": { n: 8, ok: 8 } } });
     const bundle = readBackup(file);
+    state().hydrate();
     assert.equal(state().restore(bundle.data, bundle.extras), true);
     assert.equal(state().xp, 80);
     assert.equal(JSON.parse(storage.get(CLASS_LOG_KEY)!)["fraction-mul"].attempts, 3);
@@ -177,6 +179,7 @@ describe("课堂记录、一周记录、AI 设置的容错", () => {
     const beforeLog = storage.get(CLASS_LOG_KEY);
     failWrites = (k) => k === CLASS_LOG_KEY;
     const again = readBackup(file);
+    again.extras!.classLog = {};
     assert.equal(state().restore(again.data, again.extras), false);
     assert.equal(storage.get(SAVE_KEY), before);
     assert.equal(storage.get(CLASS_LOG_KEY), beforeLog);

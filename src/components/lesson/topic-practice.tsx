@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { recordActivity } from "@/lib/activity";
-import { safeLocalStorage } from "@/lib/safe-storage";
 import { useMath } from "@/store/math";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { checkTopicAnswer, loadTopicQuestions, topicAnswerText, DIFFICULTY_LABEL, type TaxonomyQuestion } from "@/lib/lesson/taxonomy-questions";
 
 export function recordTopicPractice(ok: boolean, ms: number) {
-  recordActivity(safeLocalStorage(), ok);
-  useMath.getState().recordLanternSubmission({ ms });
+  useMath.getState().recordLanternSubmission({ ok, ms });
 }
 
 /** 图谱知识点练一练：每点 4 道固定题（基础→标准→挑战），诊断题仍是入口自测。

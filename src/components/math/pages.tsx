@@ -29,9 +29,9 @@ import { safeLocalStorage } from "@/lib/safe-storage";
 export function Home() {
   const s = useMath();
   const now = useNow();
-  const epoch = useMath((state) => state.archiveEpoch);
+  const revision = useMath((state) => state.revision);
   const [log, setLog] = useState<ClassLog>({});
-  useEffect(() => { setLog(loadClassLog(safeLocalStorage())); }, [epoch]);
+  useEffect(() => { setLog(loadClassLog(safeLocalStorage())); }, [revision]);
   const next = nextCampaign(s.stars, s.selectedGrade);
   const chapter = chapterById(next.chapterId);
   const count = s.wrong.filter((w) => chapterById(w.chapterId).grade === s.selectedGrade).length;
@@ -119,9 +119,9 @@ export function Home() {
 
 export function WeekCard() {
   const now = useNow();
-  const epoch = useMath((state) => state.archiveEpoch);
+  const revision = useMath((state) => state.revision);
   const [act, setAct] = useState<Activity>({});
-  useEffect(() => { setAct(loadActivity(safeLocalStorage())); }, [epoch]);
+  useEffect(() => { setAct(loadActivity(safeLocalStorage())); }, [revision]);
   const w = weekSummary(act, now);
   const top = Math.max(10, ...w.days.map((d) => d.n));
   return <section className="week-card" aria-label="最近 7 天学习记录">

@@ -152,6 +152,7 @@ try {
     await page.getByRole('button', { name: '课堂', exact: true }).first().click();
     await page.locator('.class-log', { hasText: '4/5' }).waitFor();
     await page.locator('#grade').selectOption('4'); // 切换年级会保存
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('kaiqiao.save.v1'))?.selectedGrade === 4);
     const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('kaiqiao.save.v1')));
     assert.equal(saved.version, 4); assert.deepEqual(saved.stats, { answered: 37, correct: 30 }); assert.equal(saved.wrong[0].prompt, '37 + 48 = ?'); assert.equal(saved.xp, 150);
     await noOverflow(page, '旧存档');
@@ -166,14 +167,18 @@ try {
     await page.locator('.lesson-head h1').waitFor();
     await page.locator('.storage-alert', { hasText: '保护原数据' }).waitFor();
     await doQuiz(page, 'decimal', '损坏数据');
-    const after = await page.evaluate(() => ({ save: localStorage.getItem('kaiqiao.save.v1'), log: localStorage.getItem('kaiqiao-class-log'), logCopy: localStorage.getItem('kaiqiao-class-log.unreadable') }));
+    const after = await page.evaluate(() => ({
+      save: localStorage.getItem('kaiqiao.save.v1'),
+      log: localStorage.getItem('kaiqiao-class-log'),
+      activity: localStorage.getItem('kaiqiao-activity'),
+    }));
     assert.equal(after.save, '{"version":4,"xp":', '损坏的主存档不能被覆盖');
-    assert.equal(after.logCopy, '[坏', '损坏的课堂记录先另存');
-    assert.ok(JSON.parse(after.log)['decimal-div'].attempts === 2);
+    assert.equal(after.log, '[坏', '主存档受保护时课堂记录也保持原样');
+    assert.equal(after.activity, 'null', '主存档受保护时每日题数也保持原样');
     await page.getByRole('button', { name: '学情', exact: true }).first().click();
     await page.getByRole('button', { name: '下载原始存档' }).waitFor();
     await done();
-    ok('损坏的存档/课堂记录/AI 设置：不崩溃，原数据保留或先另存');
+    ok('损坏的存档/课堂记录/AI 设置：页面正常，主档、课堂和每日题数原样保留');
   }
   const statePassed = await runStateRegression(browser, BASE);
   console.log(`浏览器测试通过：原有冒烟 ${passed} 项 + 状态回归 ${statePassed} 项，共 ${passed + statePassed} 项，用时 ${Math.round((Date.now() - started) / 1000)} 秒`);

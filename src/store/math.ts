@@ -1,8 +1,7 @@
 import { entryGrade } from "../lib/math/entry-grade.ts";
 import { REVIEW_CONTENT_KEY, REVIEW_SCHEDULE_KEY, emptyReview, exposeReview, enqueueReview, dueReviews, finishReview, parseReview, reviewId, linkGroup, type ReviewData } from "../lib/math/review.ts";
 import { unitById } from "../lib/math/units.ts";
-import { recordActivity } from "../lib/activity.ts";
-import { create } from "zustand";
+import { create, type StateCreator } from "zustand";
 import { CHAPTERS, DAILY_COUNT, DRILL_COUNT, QUESTIONS_PER_LEVEL, SPRINT_COUNT, SPRINT_SECONDS } from "../lib/math/chapters.ts";
 import { isCorrect, starsFor } from "../lib/math/grade.ts";
 import {
@@ -24,18 +23,19 @@ import { composeQuestions, makeRetrySet, sortWrong, type ComposeConfig } from ".
 import { SKILL_DRILL, inferSkill, isSkillId, touchSkill, type SkillId } from "../lib/math/skills.ts";
 import type { AnswerLog, Grade, PlayKind, Question, Screen, WrongItem } from "../lib/math/types.ts";
 
-import { ACTIVITY_KEY, activityForBackup } from "../lib/activity.ts";
-import { CLASS_LOG_KEY, classLogForBackup } from "../lib/lesson/class-log.ts";
+import { ACTIVITY_KEY, activityForBackup, recordActivity } from "../lib/activity.ts";
+import { CLASS_LOG_KEY, classLogForBackup, clearClassLog, recordAnswer as recordClassAnswer } from "../lib/lesson/class-log.ts";
 import { recordAnswer, rollover, setRestDays as setLanternRestDays, type LanternState } from "../lib/math/lantern.ts";
+import type { DemoId } from "../lib/lesson/demo-defs.ts";
 import { MICRO_GAME_QUESTIONS_PER_ROUND } from "../lib/lesson/micro-games.ts";
 import {
   addWish as addWishToState, clearWishes as clearWishesState, confirmWish as confirmWishState,
   creditLantern as creditLanternWishes, declineWish as declineWishState, requestWish as requestWishState,
   setPaused as setPausedWishesState, setPin as setPinState, setWeeklyLimit as setWeeklyLimitState,
-  setWishPrice as setWishPriceState,
+  setWishPrice as setWishPriceState, validWishes,
 } from "../lib/math/wishes.ts";
-import { SAVE_KEY, SAVE_VERSION, TOPUP_KEY, UNREADABLE_KEY, emptyPersist, parseSave, parseTopup, salvageSave, type BackupExtras, type PersistShape } from "../lib/math/save.ts";
-import { safeLocalStorage } from "../lib/safe-storage.ts";
+import { SAVE_KEY, SAVE_VERSION, UNREADABLE_KEY, emptyPersist, parseSave, salvageSave, type BackupExtras, type PersistShape } from "../lib/math/save.ts";
+import { ArchiveRollbackError, stageRecords, withArchiveLock, writeArchive } from "./archive-storage.ts";
 
 type Session = {
   kind: PlayKind;
@@ -66,6 +66,9 @@ type Duel = {
   npcDelay: number;
 };
 
+type SideUpdate = Parameters<typeof stageRecords>[1];
+type BackupSnapshot = { state: MathState; classLog: unknown; activity: unknown };
+
 type MathState = PersistShape & {
   reviewData: ReviewData;
   startDueReview: () => void;
@@ -79,14 +82,18 @@ type MathState = PersistShape & {
   storageBlocked: boolean;
   /** 存档容错读取后的说明（不是错误，不阻止保存） */
   storageNotice: string | null;
-  /** 恢复备份后加一，让仍挂在页面上的一周记录、课堂汇总重新读取。 */
+  archiveStale: boolean;
+  revision: number;
+  /** 每次成功恢复备份后加一，与修订号一起保存在主档。 */
   archiveEpoch: number;
   /** 点一次导航加一：同一页内再点也能让页面回到目录（例如课堂里再点“课堂”）。 */
   navNonce: number;
   /** 小灯笼刚点亮时的一次性提示（不进存档）。celebrate 为 false 表示 21:00 后，只给文字提示。 */
   lanternEvent: null | { type: "lit"; celebrate: boolean; sessionStartedAt: number };
   /** 计算专练、图谱练一练等不走 store 会话的提交，也记进小灯笼。ms 是这道题的作答毫秒数。 */
-  recordLanternSubmission: (input: { ms: number; wrongFixed?: boolean; now?: Date }) => void;
+  recordLanternSubmission: (input: { ms: number; wrongFixed?: boolean; now?: Date; ok?: boolean }) => void;
+  recordPracticeAnswer: (ok: boolean, demo?: DemoId) => void;
+  clearClassRecords: () => boolean | Promise<boolean>;
   /** 微闯关一轮完成：按 3 道题走同一条小灯笼记分路径（不发星星、不进错题本）。ms 是本轮实际用时毫秒数。 */
   recordMicroGameRound: (input: { ms: number; now?: Date }) => void;
   /** 家长设每周固定休息日（最多 2 天）。 */
@@ -113,9 +120,11 @@ type MathState = PersistShape & {
   setGrade: (grade: Grade) => void;
   /** 只改练习年级，不动当前页面与进行中的练习：供课堂页切年级时同步顶栏用。setGrade 会回首页、清掉进行中的练习，课堂内切年级不能用它。 */
   setGradeQuiet: (grade: Grade) => void;
-  restore: (data: PersistShape, extras?: BackupExtras | null) => boolean;
-  hydrate: () => void;
-  persist: () => void;
+  restore: (data: PersistShape, extras?: BackupExtras | null) => boolean | Promise<boolean>;
+  hydrate: () => void | Promise<void>;
+  checkArchive: () => void | Promise<void>;
+  persist: (update?: SideUpdate) => boolean | Promise<boolean>;
+  backupSnapshot: () => BackupSnapshot | Promise<BackupSnapshot>;
   setMuted: (muted: boolean) => void;
   go: (screen: Screen) => void;
   startLevel: (chapterId: string, level: number) => void;
@@ -239,7 +248,152 @@ function keepUnreadableCopy(raw: string): string | null {
   } catch { return null; }
 }
 
-export const useMath = create<MathState>((set, get) => ({
+function archiveMetadata(raw: string | null) {
+  let data: { revision?: unknown; archiveEpoch?: unknown; wishes?: unknown } | null = null;
+  try { data = JSON.parse(raw ?? "null"); } catch { /* 原始存档可能损坏 */ }
+  const counter = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  return { revision: counter(data?.revision), archiveEpoch: counter(data?.archiveEpoch), wishes: validWishes(data?.wishes) };
+}
+
+function answerRecords(ok: boolean, now: Date, demo?: DemoId): SideUpdate {
+  return (store) => {
+    if (demo) recordClassAnswer(store, demo, ok, +now);
+    recordActivity(store, ok, now);
+  };
+}
+
+type ArchiveActions = Pick<MathState, "hydrate" | "checkArchive" | "persist" | "restore" | "backupSnapshot">;
+const archiveActions: StateCreator<MathState, [], [], ArchiveActions> = (set, get) => {
+  const snapshot = (state: PersistShape, review: ReviewData) => [
+    JSON.stringify(slicePersist(state)), JSON.stringify(review.content), JSON.stringify(review.schedule),
+  ] as const;
+  let diskSave: string | null = null;
+  let saved = snapshot(emptyPersist(), emptyReview());
+  let pending: SideUpdate[] = [];
+
+  const current = () => {
+    if (get().archiveStale) return false;
+    // 原始文本也用于识别旧版页面或存储清除造成的修改。
+    if (localStorage.getItem(SAVE_KEY) === diskSave) return true;
+    set({ archiveStale: true, storageBlocked: true, storageError: "另一个页面更新了学习记录，请刷新后继续" });
+    return false;
+  };
+  const failed = (message: string, error: unknown) => {
+    if (error instanceof ArchiveRollbackError) {
+      set({ storageBlocked: true, storageError: "浏览器没能恢复原有记录。请刷新后检查学习记录。" });
+    } else {
+      set({ storageError: message });
+    }
+    return false;
+  };
+  const prepare = () => stageRecords(localStorage, (store) => {
+    for (const update of pending) update(store);
+  });
+  const commit = (data: ReturnType<typeof snapshot>, side: Map<string, string | null>, revision: number, archiveEpoch: number) => {
+    if (!current()) return false;
+    if (!Number.isSafeInteger(revision) || !Number.isSafeInteger(archiveEpoch)) throw new Error("archive counter overflow");
+    const main = JSON.stringify({ ...JSON.parse(data[0]), revision, archiveEpoch });
+    writeArchive(localStorage, new Map([
+      [SAVE_KEY, main], [REVIEW_CONTENT_KEY, data[1]], [REVIEW_SCHEDULE_KEY, data[2]], ...side,
+    ]));
+    diskSave = main;
+    saved = data;
+    pending = [];
+    return true;
+  };
+
+  return {
+    hydrate: () => {
+      if (get().archiveStale) return;
+      const cannotRead = () => { set({ storageError: "浏览器不允许读取本机存储（可能是隐私模式或禁用了网站数据）。当前练习不会保存。", storageBlocked: true, storageNotice: null }); };
+      return withArchiveLock(SAVE_KEY, () => {
+        if (get().archiveStale) return;
+        const apply = (data: PersistShape, storageNotice: string | null) => {
+          const content = localStorage.getItem(REVIEW_CONTENT_KEY);
+          const schedule = localStorage.getItem(REVIEW_SCHEDULE_KEY);
+          let reviewData = parseReview({ content: JSON.parse(content ?? "{}"), schedule: JSON.parse(schedule ?? "{}") });
+          for (const q of data.wrong) reviewData = enqueueReview(reviewData, q, Date.now());
+          const lantern = rollover(data.lantern, todayStamp(), new Date(), data.wrong.length);
+          const { revision, archiveEpoch } = archiveMetadata(diskSave);
+          saved = snapshot({ ...data, lantern }, reviewData);
+          pending = [];
+          set({ ...data, lantern, reviewData, revision, archiveEpoch, storageError: null, storageBlocked: false, storageNotice });
+        };
+        try { diskSave = localStorage.getItem(SAVE_KEY); } catch { cannotRead(); return; }
+        let json: unknown;
+        let data: PersistShape;
+        let notice: string | null = null;
+        try {
+          json = diskSave === null ? null : JSON.parse(diskSave);
+          data = diskSave === null ? emptyPersist() : parseSave(json);
+        } catch {
+          const salvaged = salvageSave(json);
+          if (!diskSave || !salvaged || !keepUnreadableCopy(diskSave)) {
+            set({ storageError: "无法读取原存档，已保护原数据。当前练习暂不保存，请先在学情页下载原存档或恢复有效备份。", storageBlocked: true, storageNotice: null });
+            return;
+          }
+          data = salvaged.data;
+          notice = `存档里有 ${salvaged.dropped} 条记录无法识别，已跳过，其余记录照常使用。原始存档已在本浏览器另存一份，没有删除。`;
+        }
+        try { apply(data, notice); } catch {
+          set({ storageError: "复习存档无法读取，已保护原数据。请先导出原始存档。", storageBlocked: true, storageNotice: null });
+        }
+      }, cannotRead);
+    },
+    checkArchive: () => withArchiveLock(SAVE_KEY, () => {
+      try { current(); } catch { /* 读取受限时保留已有提示 */ }
+    }, () => {}),
+    persist: (update) => {
+      if (get().storageBlocked) return false;
+      if (update) pending.push(update);
+      const saveFailed = (error: unknown) => failed("浏览器未能保存进度。请在学情页导出备份，避免关闭后丢失。", error);
+      return withArchiveLock(SAVE_KEY, () => {
+        if (get().storageBlocked) return false;
+        try {
+          if (!current()) return false;
+          const state = get();
+          const data = snapshot(state, state.reviewData);
+          if (!pending.length && data.every((value, index) => value === saved[index])) return true;
+          if (!commit(data, prepare(), state.revision + 1, state.archiveEpoch)) return false;
+          set({ revision: state.revision + 1, storageError: null });
+          return true;
+        } catch (error) { return saveFailed(error); }
+      }, saveFailed);
+    },
+    backupSnapshot: () => withArchiveLock(SAVE_KEY, () => {
+      if (get().storageBlocked || !current()) throw new Error("请检查本机学习记录后再导出。");
+      const staged = prepare();
+      const read = (key: string): unknown => JSON.parse((staged.has(key) ? staged.get(key) : localStorage.getItem(key)) ?? "{}");
+      return { state: get(), classLog: read(CLASS_LOG_KEY), activity: read(ACTIVITY_KEY) };
+    }, (error) => { throw error; }),
+    restore: (data, extras) => {
+      const restoreFailed = (error: unknown) => failed("恢复失败，请检查备份文件或浏览器存储空间。", error);
+      return withArchiveLock(SAVE_KEY, () => {
+        try {
+          if (!current()) return false;
+          const checked = parseSave(data);
+          const local = archiveMetadata(diskSave);
+          checked.wishes = local.wishes ?? get().wishes;
+          checked.lantern = rollover(checked.lantern, todayStamp(), new Date(), checked.wrong.length);
+          let reviewData = extras?.review ? parseReview(extras.review) : emptyReview();
+          for (const q of checked.wrong) reviewData = enqueueReview(reviewData, q, Date.now());
+          const side = new Map<string, string>();
+          if (extras) {
+            side.set(CLASS_LOG_KEY, JSON.stringify(classLogForBackup(extras.classLog)));
+            side.set(ACTIVITY_KEY, JSON.stringify(activityForBackup(extras.activity)));
+          }
+          const revision = local.revision + 1;
+          const archiveEpoch = local.archiveEpoch + 1;
+          if (!commit(snapshot(checked, reviewData), side, revision, archiveEpoch)) return false;
+          set({ ...checked, reviewData, session: null, duel: null, sprintRemain: 0, lastStars: 0, lanternEvent: null, screen: "report", storageError: null, storageBlocked: false, storageNotice: null, revision, archiveEpoch });
+          return true;
+        } catch (error) { return restoreFailed(error); }
+      }, restoreFailed);
+    },
+  };
+};
+
+export const createMathStore = () => create<MathState>((set, get, api) => ({
   ...emptyPersist(),
   reviewData: emptyReview(),
   screen: "home",
@@ -251,73 +405,22 @@ export const useMath = create<MathState>((set, get) => ({
   storageError: null,
   storageBlocked: false,
   storageNotice: null,
+  archiveStale: false,
   archiveEpoch: 0,
+  revision: 0,
   navNonce: 0,
-  hydrate: () => {
-    const apply = (data: PersistShape) => {
-      const content = localStorage.getItem(REVIEW_CONTENT_KEY);
-      const schedule = localStorage.getItem(REVIEW_SCHEDULE_KEY);
-      let reviewData = parseReview({ content: JSON.parse(content ?? '{}'), schedule: JSON.parse(schedule ?? '{}') });
-      for (const q of data.wrong) reviewData = enqueueReview(reviewData, q, Date.now());
-      // 进应用先翻日结算：护灯罩、断串、发罩都在这里算一次，首页直接显示最新状态。
-      const lantern = rollover(data.lantern, todayStamp(), new Date(), data.wrong.length);
-      set({ ...data, lantern, reviewData, storageError: null, storageBlocked: false, storageNotice: null });
-    };
-    let raw: string | null;
-    try { raw = localStorage.getItem(SAVE_KEY); } catch {
-      set({ storageError: "浏览器不允许读取本机存储（可能是隐私模式或禁用了网站数据）。当前练习不会保存。", storageBlocked: true, storageNotice: null });
-      return;
-    }
-    if (!raw) { try { apply(emptyPersist()); } catch { set({ storageError: "复习存档无法读取，已保护原数据。请先导出原始存档。", storageBlocked: true }); } return; }
-    let json: unknown = undefined;
-    try { json = JSON.parse(raw); } catch { /* 不是合法 JSON，下面按损坏处理 */ }
-    try {
-      apply(parseSave(json));
-      return;
-    } catch { /* 严格校验没通过，尝试容错读取 */ }
-    // 容错读取：先把原始存档另存一份（写入并读回确认），成功后才使用能识别的部分；另存失败就保持只读保护。
-    const salvaged = json === undefined ? null : salvageSave(json);
-    const copied = salvaged ? keepUnreadableCopy(raw) : null;
-    if (salvaged && copied) {
-      try { apply(salvaged.data); } catch { set({ storageError: "复习存档无法读取，已保护原数据。", storageBlocked: true }); return; }
-      set({ ...salvaged.data, storageError: null, storageBlocked: false,
-        storageNotice: `存档里有 ${salvaged.dropped} 条记录无法识别，已跳过，其余记录照常使用。原始存档已在本浏览器另存一份，没有删除。` });
-      return;
-    }
-    set({ storageError: "无法读取原存档，已保护原数据。当前练习暂不保存，请先在学情页下载原存档或恢复有效备份。", storageBlocked: true, storageNotice: null });
-  },
-  persist: () => {
-    if (get().storageBlocked) return;
-    try {
-      const writes: [string, string][] = [
-        [SAVE_KEY, JSON.stringify(slicePersist(get()))],
-        [REVIEW_CONTENT_KEY, JSON.stringify(get().reviewData.content)],
-        [REVIEW_SCHEDULE_KEY, JSON.stringify(get().reviewData.schedule)],
-      ];
-      const previous = writes.map(([key]) => [key, localStorage.getItem(key)] as const);
-      try {
-        for (const [key, value] of writes) localStorage.setItem(key, value);
-        for (const [key, value] of writes) if (localStorage.getItem(key) !== value) throw new Error("readback");
-      } catch (error) {
-        for (const [key, value] of previous) {
-          try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* 保留内存数据与错误提示以便导出 */ }
-        }
-        throw error;
-      }
-      if (get().storageError) set({ storageError: null });
-    } catch {
-      set({ storageError: "浏览器未能保存进度。请在学情页导出备份，避免关闭后丢失。" });
-    }
-  },
+  ...archiveActions(set, get, api),
+  recordPracticeAnswer: (ok, demo) => { get().persist(answerRecords(ok, new Date(), demo)); },
+  clearClassRecords: () => get().persist(clearClassLog),
   recordLanternSubmission: (input) => {
     const s = get();
     const now = input.now ?? new Date();
     const res = recordAnswer(s.lantern, { today: todayStamp(now), now, ms: input.ms, wrongFixed: input.wrongFixed ?? false, wrongTotal: s.wrong.length });
-    if (res.state === s.lantern && !res.litNow) return;
+    if (input.ok === undefined && res.state === s.lantern && !res.litNow) return;
     // 点亮一次小灯笼，可兑换灯 +1：一天只会点亮一次，所以无论练题还是微闯关点亮，余额都只 +1。
     const wishes = res.litNow ? creditLanternWishes(s.wishes) : s.wishes;
     set({ lantern: res.state, wishes, lanternEvent: res.litNow ? { type: "lit", celebrate: now.getHours() < 21, sessionStartedAt: s.session?.startedAt ?? 0 } : s.lanternEvent });
-    get().persist();
+    get().persist(input.ok === undefined ? undefined : answerRecords(input.ok, now));
   },
   recordMicroGameRound: (input) => {
     // 一轮算 3 道题：同一条小灯笼记分路径走 3 次（秒答防刷、点亮判定都由它管）。
@@ -395,39 +498,6 @@ export const useMath = create<MathState>((set, get) => ({
     if (![1, 2, 3, 4, 5, 6].includes(grade)) return;
     set({ selectedGrade: grade });
     get().persist();
-  },
-  restore: (data, extras = null) => {
-    const revert = (prev: Record<string, string | null>) => {
-      for (const [key, value] of Object.entries(prev)) {
-        try {
-          if (value == null) localStorage.removeItem(key);
-          else localStorage.setItem(key, value);
-        } catch { /* 回滚失败时只保留错误提示 */ }
-      }
-    };
-    try {
-      const checked = parseSave(data);
-      const extrasChecked = extras ? { classLog: classLogForBackup(extras.classLog), activity: activityForBackup(extras.activity) } : null;
-      let reviewData = extras?.review ? parseReview(extras.review) : emptyReview();
-      for (const q of checked.wrong) reviewData = enqueueReview(reviewData, q, Date.now());
-      const writes: [string, string][] = [[SAVE_KEY, JSON.stringify(checked)], [REVIEW_CONTENT_KEY, JSON.stringify(reviewData.content)], [REVIEW_SCHEDULE_KEY, JSON.stringify(reviewData.schedule)]];
-      if (extrasChecked) writes.push([CLASS_LOG_KEY, JSON.stringify(extrasChecked.classLog)], [ACTIVITY_KEY, JSON.stringify(extrasChecked.activity)]);
-      if (extras?.topup) writes.push([TOPUP_KEY, JSON.stringify(parseTopup(extras.topup))]);
-      const prev: Record<string, string | null> = {};
-      for (const [key] of writes) prev[key] = localStorage.getItem(key);
-      try {
-        for (const [key, value] of writes) localStorage.setItem(key, value);
-        for (const [key, value] of writes) if (localStorage.getItem(key) !== value) throw new Error("readback");
-      } catch (error) {
-        revert(prev);
-        throw error;
-      }
-      set({ ...checked, lantern: rollover(checked.lantern, todayStamp(), new Date(), checked.wrong.length), reviewData, session: null, duel: null, sprintRemain: 0, screen: "report", storageError: null, storageBlocked: false, storageNotice: null, archiveEpoch: get().archiveEpoch + 1 });
-      return true;
-    } catch {
-      set({ storageError: "恢复失败，原有记录未被替换。请检查文件或浏览器存储空间。" });
-      return false;
-    }
   },
   setMuted: (muted) => {
     set({ muted });
@@ -555,7 +625,7 @@ export const useMath = create<MathState>((set, get) => ({
     const q = session.questions[session.index];
     if (!q) return false;
     const ok = isCorrect(q, given);
-    { const store = safeLocalStorage(); if (store) recordActivity(store, ok); }
+    const now = new Date();
     const ms = Math.max(200, performance.now() - session.shownAt);
     const combo = ok ? session.combo + 1 : 0;
     const skill = q.skill ?? inferSkill(q);
@@ -591,7 +661,6 @@ export const useMath = create<MathState>((set, get) => ({
     let lanternEvent = get().lanternEvent;
     let wishes = get().wishes;
     if (session.kind !== "duel" && session.kind !== "sprint") {
-      const now = new Date();
       const res = recordAnswer(lantern, { today: todayStamp(now), now, ms, wrongFixed: ok && session.kind === "review" && q.fromWrong === true, wrongTotal: get().wrong.length });
       lantern = res.state;
       // 点亮一次小灯笼，可兑换灯 +1：一天只会点亮一次，所以练题点亮也只 +1。
@@ -617,7 +686,7 @@ export const useMath = create<MathState>((set, get) => ({
         feedback: { ok, given },
       },
     });
-    get().persist();
+    get().persist(answerRecords(ok, now));
     return ok;
   },
   advance: () => {
@@ -742,6 +811,8 @@ export const useMath = create<MathState>((set, get) => ({
     get().persist();
   },
 }));
+
+export const useMath = createMathStore();
 
 export function gradeWrong(s: Pick<PersistShape, "wrong" | "selectedGrade">): WrongItem[] {
   const ids = new Set(CHAPTERS.filter((c) => c.grade === s.selectedGrade).map((c) => c.id));

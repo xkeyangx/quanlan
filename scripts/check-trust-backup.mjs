@@ -1,6 +1,9 @@
 // 验证主站对外入口是 /?practice=1：地址栏不出现 /app/，练习用同域 iframe 内嵌 /app/。
 import { mkdir } from 'node:fs/promises';
 import { PRACTICE_KEYS, readPracticeBackup } from '../src/lib/math/practice-backup.ts';
+import { ACTIVITY_KEY } from '../src/lib/activity.ts';
+import { CLASS_LOG_KEY } from '../src/lib/lesson/class-log.ts';
+import { REVIEW_CONTENT_KEY, REVIEW_SCHEDULE_KEY } from '../src/lib/math/review.ts';
 import assert from 'node:assert/strict';
 import { STORAGE_KEY } from '../site/www.yanghat.cn/topup-core.js';
 import http from 'node:http';
@@ -90,6 +93,7 @@ try {
     const file = await download.path(), raw = await readFile(file, 'utf8');
     const parsed = readPracticeBackup(raw); assert.equal(parsed.data.stats.answered, 3);
     const envelope = JSON.parse(raw);
+    assert.equal(envelope.version, 2);
     assert.equal(envelope.origin, base);
     assert.deepEqual(Object.keys(envelope.data).sort(), [...PRACTICE_KEYS].sort());
     assert.deepEqual(envelope.topup, topup, '导出的顶层 topup 应完整保存余额、订单和兑换标记');
@@ -101,22 +105,52 @@ try {
     await app.locator('#grade').waitFor();
     frame = page.frames().find(f => f.url().includes('/app/'));
     await app.getByRole('button', { name: '学情', exact: true }).click();
+    const localTopup = { balance: 200, orders: [topup.orders[1]] };
+    await frame.evaluate(({ save, key, points }) => {
+      const local = { ...save, wishes: { ...save.wishes, balance: 9, pin: '2580', wishes: [{ id: 'local', text: '读一本书', price: 3, createdAt: 1 }] } };
+      localStorage.setItem('kaiqiao.save.v1', JSON.stringify(local));
+      localStorage.setItem(key, JSON.stringify(points));
+    }, { save: { ...parsed.data, stats: { answered: 0, correct: 0 }, wrong: [] }, key: STORAGE_KEY, points: localTopup });
+    await page.reload();
+    await app.getByRole('button', { name: '学情', exact: true }).click();
+    const oldPage = await context.newPage();
+    await oldPage.goto(base + '/?practice=1');
+    const oldApp = oldPage.frameLocator('#practice-frame');
+    await oldApp.locator('#grade').waitFor();
+    frame = page.frames().find(f => f.url().includes('/app/'));
     const input = app.getByLabel('选择备份文件');
+    await input.setInputFiles(file);
+    const cleared = await read();
+    await app.getByRole('button', { name: '取消', exact: true }).click();
+    assert.deepEqual(await read(), cleared, '关闭预览不写入');
     await input.setInputFiles(file);
     await app.getByRole('button', { name: '确认替换并恢复' }).click();
     const dialog = app.getByRole('dialog', { name: '导入备份？' }); await dialog.waitFor();
     await page.screenshot({ path: `reports/trust-shots/confirm-${width}.png` });
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
-    const cleared = await read();
     await dialog.getByRole('button', { name: '取消', exact: true }).click();
     assert.deepEqual(await read(), cleared);
     await app.getByRole('button', { name: '确认替换并恢复' }).click();
     await app.getByRole('dialog').getByRole('button', { name: '确认导入', exact: true }).click();
-    await app.getByText('已恢复备份。请到家长区，算一道题后重新设置口令。', { exact: true }).waitFor();
+    await app.getByText('已恢复学习记录。', { exact: true }).waitFor();
     const after = await read();
-    for (const [key, value] of Object.entries(before)) assert.deepEqual(after[key], value, key);
-    assert.equal(after['kaiqiao.save.v1'].stats.answered, 3);
-    assert.deepEqual(after[STORAGE_KEY], topup, '确认导入后应恢复充值记录');
+    for (const key of [CLASS_LOG_KEY, ACTIVITY_KEY, REVIEW_CONTENT_KEY, REVIEW_SCHEDULE_KEY]) {
+      assert.deepEqual(after[key] ?? {}, before[key] ?? {}, key);
+    }
+    const restored = after['kaiqiao.save.v1'];
+    assert.equal(restored.stats.answered, 3);
+    assert.equal(restored.archiveEpoch, 1);
+    assert.equal(restored.revision, 1);
+    assert.deepEqual(restored.wishes, cleared['kaiqiao.save.v1'].wishes);
+    assert.deepEqual(after[STORAGE_KEY], localTopup, '恢复保留本机余额与订单');
+    await oldApp.getByText('另一个页面更新了学习记录，请刷新后继续', { exact: true }).waitFor();
+    const oldFrame = oldPage.frames().find(f => f.url().includes('/app/'));
+    await oldFrame.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await oldPage.close();
+    assert.deepEqual(await read(), after, '旧页面隐藏并关闭后保留新代际');
     const { classLog, activity, review } = parsed.extras;
     const oldPayload = { app: 'kaiqiao', format: 1, exportedAt: '2026-10-29T00:00:00.000Z', data: parsed.data, extras: { classLog, activity, review } };
     await input.setInputFiles({ name: '旧格式备份.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(oldPayload)) });
@@ -125,11 +159,14 @@ try {
     assert.deepEqual(await read(), after, '旧格式取消不写入');
     await app.getByRole('button', { name: '确认替换并恢复' }).click();
     await app.getByRole('dialog').getByRole('button', { name: '确认导入', exact: true }).click();
-    await app.getByText('已恢复备份。请到家长区，算一道题后重新设置口令。', { exact: true }).waitFor();
-    assert.deepEqual(await read(), after, '旧格式确认恢复');
+    await app.getByText('已恢复学习记录。', { exact: true }).waitFor();
+    const afterLegacy = await read();
+    assert.deepEqual(afterLegacy, {
+      ...after, 'kaiqiao.save.v1': { ...restored, revision: restored.revision + 1, archiveEpoch: restored.archiveEpoch + 1 },
+    }, '旧格式确认恢复');
     await input.setInputFiles({ name: '旧格式损坏.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...oldPayload, data: { ...parsed.data, stats: { answered: -1, correct: 0 } } })) });
-    await app.getByRole('alert').waitFor(); assert.deepEqual(await read(), after, '旧格式坏数据不改变记录');
-    await input.setInputFiles({ name: '旧格式回滚.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...oldPayload, data: { ...parsed.data, xp: parsed.data.xp + 1 } })) });
+    await app.getByRole('alert').waitFor(); assert.deepEqual(await read(), afterLegacy, '旧格式坏数据不改变记录');
+    await input.setInputFiles({ name: '旧格式回滚.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...oldPayload, data: { ...parsed.data, xp: parsed.data.xp + 1 }, extras: { ...oldPayload.extras, classLog: { 'make-ten': { attempts: 1, correct: 1, lastAt: 1 } } } })) });
     await frame.evaluate(() => {
       const original = Storage.prototype.setItem;
       let failed = false;
@@ -141,13 +178,13 @@ try {
     await app.getByRole('button', { name: '确认替换并恢复' }).click();
     await app.getByRole('dialog').getByRole('button', { name: '确认导入', exact: true }).click();
     await app.getByRole('alert').filter({ hasText: '恢复失败，请检查' }).waitFor();
-    assert.deepEqual(await read(), after, '旧格式写入失败五键回滚');
+    assert.deepEqual(await read(), afterLegacy, '旧格式写入失败五键回滚');
 
     await input.setInputFiles({ name: '坏文件.json', mimeType: 'application/json', buffer: Buffer.from('{bad') });
     await app.getByRole('alert').filter({ hasText: 'JSON' }).waitFor();
     await app.getByRole('alert').filter({ hasText: 'JSON' }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: `reports/trust-shots/error-${width}.png` });
-    assert.deepEqual(await read(), after);
+    assert.deepEqual(await read(), afterLegacy);
     assert.ok(await frame.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const mailtos = await app.locator('a[href^="mailto:"]').evaluateAll((els) => els.map((el) => ({
       href: el.getAttribute('href'),
@@ -161,7 +198,7 @@ try {
     assert.deepEqual(external, []); assert.deepEqual(dialogs, []);
     assertSameOriginMetrics(events, base);
     assert.ok(events.some(event => JSON.parse(event.body).event === 'backup_export_click'), '导出备份点击应发往同源 /e，载荷仍只有 v/event/grade/count');
-    console.log(`PASS ${width}: 首页/练习/学情零非同源请求；3题导出→清空→取消不写入→确认恢复五键及合成余额/订单；旧format:1保留本机充值记录，确认/取消/坏数据/写入失败回滚；坏文件提示；无原生 dialog/溢出；反馈 subject 正确`);
+    console.log(`PASS ${width}: V2 导出与恢复、两处取消、本机愿望/口令/余额/订单、旧标签页隐藏关闭、旧格式兼容与回滚、非法文件提示、反馈入口`);
     await context.close();
   }
 } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)); }

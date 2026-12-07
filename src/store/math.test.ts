@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { useMath } from "./math.ts";
+import { createMathStore } from "./math.ts";
 import { CHAPTERS } from "../lib/math/chapters.ts";
 import { makeQuestion } from "../lib/math/generate.ts";
 import { mulberry32 } from "../lib/math/rng.ts";
 import { emptyPersist, SAVE_KEY } from "../lib/math/save.ts";
 import type { Grade } from "../lib/math/types.ts";
 
+let useMath: ReturnType<typeof createMathStore>;
 let storage: Map<string, string>;
 beforeEach(() => {
   storage = new Map();
@@ -14,7 +15,7 @@ beforeEach(() => {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => storage.set(key, value),
   } });
-  useMath.setState({ ...useMath.getInitialState(), ...emptyPersist() }, true);
+  useMath = createMathStore();
 });
 const state = () => useMath.getState();
 function answer(ok = true) {

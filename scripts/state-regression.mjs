@@ -29,6 +29,10 @@ async function noOverflow(page) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '页面无横向溢出');
 }
 async function countIs(page, attempts, correct) {
+  if (attempts > 0) {
+    // 浏览器的跨页锁可能在答题反馈显示后才完成落盘。
+    await page.waitForFunction((n) => (JSON.parse(localStorage.getItem('kaiqiao-class-log') || '{}')['decimal-div']?.attempts ?? 0) >= n, attempts);
+  }
   const log = await page.evaluate(() => JSON.parse(localStorage.getItem('kaiqiao-class-log') || '{}')['decimal-div']);
   assert.equal(log?.attempts ?? 0, attempts, '课堂记录仅在提交时增加');
   assert.equal(log?.correct ?? 0, correct, '正确题数保留');

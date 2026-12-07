@@ -4,8 +4,6 @@ import { CALC_KINDS_BY_GRADE, CALC_KIND_LABEL, calcFlowAnswer, calcFlowAvgSecond
 import { randomRng } from "@/lib/math/rng";
 import { GRADE_LABEL } from "@/lib/math/chapters";
 import type { Grade } from "@/lib/math/types";
-import { recordActivity } from "@/lib/activity";
-import { safeLocalStorage } from "@/lib/safe-storage";
 import { useMath } from "@/store/math";
 
 const ROUND_SIZE = 10;
@@ -73,8 +71,7 @@ export function CalcDrill({ grade: initialGrade }: { grade: Grade }) {
     const ok = checkCalcAnswer(q, given);
     setResult({ ok, given: given.trim() });
     setFlow((f) => calcFlowAnswer(f, ok, Date.now() - startRef.current));
-    recordActivity(safeLocalStorage(), ok);
-    useMath.getState().recordLanternSubmission({ ms: Date.now() - startRef.current });
+    useMath.getState().recordLanternSubmission({ ok, ms: Date.now() - startRef.current });
   };
   const next = () => {
     setFlow((f) => calcFlowNext(f, questions.length));

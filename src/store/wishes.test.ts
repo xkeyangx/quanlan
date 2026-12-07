@@ -2,11 +2,12 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { useMath } from "./math.ts";
-import { emptyPersist, exportBackup, SAVE_KEY } from "../lib/math/save.ts";
+import { createMathStore } from "./math.ts";
+import { exportBackup, SAVE_KEY } from "../lib/math/save.ts";
 import { readPracticeBackup } from "../lib/math/practice-backup.ts";
 import { checkPin } from "../lib/math/wishes.ts";
 
+let useMath: ReturnType<typeof createMathStore>;
 let storage: Map<string, string>;
 beforeEach(() => {
   storage = new Map();
@@ -14,7 +15,7 @@ beforeEach(() => {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => storage.set(key, value),
   } });
-  useMath.setState({ ...useMath.getInitialState(), ...emptyPersist() }, true);
+  useMath = createMathStore();
 });
 const state = () => useMath.getState();
 function answer(ok = true) {
@@ -152,15 +153,15 @@ describe("愿望券（store 集成）", () => {
     assert.equal(state().lantern.total, 1);
   });
 
-  it("恢复练习备份后旧口令失效，家长可以重新设置", () => {
+  it("恢复练习备份后本机的家长口令仍有效", () => {
     state().addWish("一起去公园玩", 3);
     state().setWishPin("2580");
     const { data, extras } = readPracticeBackup(exportBackup(state()));
 
     assert.equal(state().restore(data, extras), true);
     assert.equal(state().wishes.wishes[0]?.text, "一起去公园玩");
-    assert.equal(checkPin(state().wishes, "2580"), false);
-    assert.equal(JSON.parse(storage.get(SAVE_KEY)!).wishes.pin, "");
+    assert.equal(checkPin(state().wishes, "2580"), true);
+    assert.equal(JSON.parse(storage.get(SAVE_KEY)!).wishes.pin, "2580");
 
     state().setWishPin("7531");
     assert.equal(checkPin(state().wishes, "7531"), true);

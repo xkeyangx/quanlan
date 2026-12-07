@@ -1,10 +1,11 @@
 /** v0.25：错题记次数、自选组卷与错题再练卷的状态流转，以及存档兼容。 */
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { useMath } from "./math.ts";
+import { createMathStore } from "./math.ts";
 import { defaultCompose } from "../lib/math/compose.ts";
-import { emptyPersist, parseSave, SAVE_KEY, SAVE_VERSION } from "../lib/math/save.ts";
+import { parseSave, SAVE_KEY, SAVE_VERSION } from "../lib/math/save.ts";
 
+let useMath: ReturnType<typeof createMathStore>;
 let storage: Map<string, string>;
 beforeEach(() => {
   storage = new Map();
@@ -12,7 +13,7 @@ beforeEach(() => {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => storage.set(key, value),
   } });
-  useMath.setState({ ...useMath.getInitialState(), ...emptyPersist() }, true);
+  useMath = createMathStore();
 });
 const state = () => useMath.getState();
 const answer = (ok: boolean) => { const s = state().session!; state().submit(ok ? s.questions[s.index]!.answer : "错误答案"); };

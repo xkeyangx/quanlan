@@ -22,26 +22,44 @@ import { Keypad } from "./keypad";
 import { LogoMark, Mascot, type Mood } from "./mascot";
 import { AppShell, Meter, Metric } from "./shell";
 import { Home, Map, Report, Review } from "./pages";
+import { SAVE_KEY } from "@/lib/math/save";
+import { safeLocalStorage } from "@/lib/safe-storage";
 
 export function Game() {
   const screen = useMath((s) => s.screen);
   const hydrate = useMath((s) => s.hydrate);
   const persist = useMath((s) => s.persist);
   useEffect(() => {
-    hydrate();
-    applyEntryGrade(window.location.search, window.location.hash);
-    // 主站或分享链接可以直达某节课：?lesson=fraction-mul&grade=6
-    const link = lessonFromSearch(window.location.search);
-    if (link) {
-      requestLesson(link.demo, link.grade, "推荐课");
-      useMath.getState().go("class");
-      window.history.replaceState(null, "", window.location.pathname + window.location.hash);
-    }
+    let mounted = true;
+    const start = () => {
+      if (!mounted) return;
+      applyEntryGrade(window.location.search, window.location.hash);
+      // 主站或分享链接可以直达某节课：?lesson=fraction-mul&grade=6
+      const link = lessonFromSearch(window.location.search);
+      if (link) {
+        requestLesson(link.demo, link.grade, "推荐课");
+        useMath.getState().go("class");
+        window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+      }
+    };
+    const ready = hydrate();
+    if (ready) void ready.then(start);
+    else start();
+    return () => { mounted = false; };
   }, [hydrate]);
   useEffect(() => {
     const onHide = () => { if (document.visibilityState === "hidden") persist(); };
+    const onStorage = (event: StorageEvent) => {
+      if ((event.key === null || event.key === SAVE_KEY) && event.storageArea === safeLocalStorage()) {
+        useMath.getState().checkArchive();
+      }
+    };
     document.addEventListener("visibilitychange", onHide);
-    return () => document.removeEventListener("visibilitychange", onHide);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("storage", onStorage);
+    };
   }, [persist]);
   useEffect(() => () => hushSpeak(), []);
   return <AppShell screen={screen}>

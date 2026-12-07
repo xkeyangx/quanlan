@@ -237,7 +237,7 @@ export function backupSaveData(save: PersistShape) {
 }
 
 export function parseBackupSave(data: unknown): PersistShape {
-  // 新备份省略口令字段，旧备份可能带有口令。恢复后一律重新设置。
+  // 新备份省略口令字段，读取旧备份时也不带入文件里的口令。
   if (record(data) && record(data.wishes) && !Object.hasOwn(data.wishes, "pin")) {
     data = { ...data, wishes: { ...data.wishes, pin: "" } };
   }

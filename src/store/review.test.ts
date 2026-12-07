@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import { beforeEach, it } from 'node:test';
-import { useMath } from './math.ts';
+import { createMathStore } from './math.ts';
 import { emptyPersist, SAVE_KEY, exportBackup, readBackup } from '../lib/math/save.ts';
 import { REVIEW_CONTENT_KEY, REVIEW_SCHEDULE_KEY, emptyReview, exposeReview, enqueueReview, dueReviews, finishReview, reviewDay, reviewId, parseReview } from '../lib/math/review.ts';
 import type { WrongItem } from '../lib/math/types.ts';
 const now = Date.parse('2026-10-26T23:59:59+08:00');
 const q: WrongItem = { chapterId: 'warmup', prompt: '12 + 3 = ?', answer: '15', given: '0', explain: '相加', at: now, mode: 'keypad' };
+let useMath: ReturnType<typeof createMathStore>;
 let storage: Map<string, string>;
 beforeEach(() => {
   storage = new Map();
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v), removeItem: (k: string) => storage.delete(k) } });
-  useMath.setState({ ...useMath.getInitialState(), ...emptyPersist(), reviewData: emptyReview() }, true);
+  useMath = createMathStore();
 });
 it('北京时间跨日、逾期、年级过滤及 1/3/7 天试验间隔', () => {
   let data = enqueueReview(emptyReview(), q, now);
@@ -45,6 +46,8 @@ it('旧存档迁移不改原存档，刷新恢复，主动再练不推进，今�
   assert.ok(useMath.getState().reviewData.schedule[id]);
   assert.equal(storage.get(SAVE_KEY), raw);
   useMath.getState().persist();
+  assert.equal(storage.get(SAVE_KEY), raw, "直接离开不写入迁移数据");
+  useMath.getState().setMuted(true);
   assert.ok(storage.has(REVIEW_CONTENT_KEY) && storage.has(REVIEW_SCHEDULE_KEY));
   const scheduled = structuredClone(useMath.getState().reviewData.schedule);
   useMath.getState().startReview();
@@ -103,7 +106,7 @@ it('损坏调度只读保护；保存失败仍可导出内存中的题目和调�
 });
 it('调度写入失败回滚全部存储键，内存进度可备份', () => {
   const s = useMath.getState();
-  s.persist();
+  s.setMuted(true);
   const previous = new Map(storage);
   useMath.setState({ reviewData: enqueueReview(emptyReview(), q, now) });
   let failed = false;

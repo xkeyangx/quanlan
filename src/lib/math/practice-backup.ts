@@ -21,7 +21,7 @@ export function createPracticeBackup(data: Record<string, unknown>, origin: stri
   // 充值记录不进 data 的五键白名单（白名单只放练习记录），放信封顶层 topup；
   // 没有充值记录时不写这个键，旧版读到会直接忽略。
   const topup = data[TOPUP_KEY] === undefined ? undefined : parseTopup(data[TOPUP_KEY]);
-  return { app: 'kaiqiao', kind: 'practice-backup', version: 1, exportedAt, origin,
+  return { app: 'kaiqiao', kind: 'practice-backup', version: 2, exportedAt, origin,
     data: { [SAVE_KEY]: backupSaveData(save), [CLASS_LOG_KEY]: log, [ACTIVITY_KEY]: activity, [REVIEW_CONTENT_KEY]: review.content, [REVIEW_SCHEDULE_KEY]: review.schedule },
     ...(topup ? { topup } : {}) };
 }
@@ -45,7 +45,7 @@ export function readPracticeBackup(raw: string): PracticeImport {
       ignored: Object.keys(b.extras).filter(k => !['classLog', 'activity', 'review', 'topup'].includes(k)).length };
   }
   if (!obj(b) || b.app !== 'kaiqiao' || b.kind !== 'practice-backup') throw new Error('这不是全览数学练习备份，请检查文件。');
-  if (b.version !== 1) throw new Error('备份版本缺失或暂不支持，请使用匹配版本的全览数学。');
+  if (b.version !== 1 && b.version !== 2) throw new Error('备份版本缺失或暂不支持，请使用匹配版本的全览数学。');
   if (typeof b.exportedAt !== 'string' || !Number.isFinite(Date.parse(b.exportedAt)) || typeof b.origin !== 'string') throw new Error('备份时间或来源格式不正确。');
   const { save, log, activity, review } = checked(b.data);
   const topup: TopupState | undefined = (b as Record<string, unknown>).topup === undefined ? undefined : parseTopup((b as Record<string, unknown>).topup);

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { homePreview } from './home-preview.mjs';
+import { readPracticeBackup } from '../src/lib/math/practice-backup.ts';
 
 const sw = await readFile('site/www.yanghat.cn/app/sw.js', 'utf8');
 const chunk = sw.match(/"\.\/(assets\/classroom-[\w-]+\.js)"/)?.[1];
@@ -45,7 +46,34 @@ try {
   await p2.getByText('练习年级', { exact: true }).waitFor();
   await p2.getByRole('button', { name: '课堂' }).first().click();
   await p2.getByRole('heading', { name: '互动课堂' }).waitFor();
+  await p2.getByRole('button', { name: '首页', exact: true }).click();
+  await p2.locator('#grade').selectOption('2');
+  const save = () => p2.evaluate(() => localStorage.getItem('kaiqiao.save.v1'));
+  await p2.waitForFunction(() => JSON.parse(localStorage.getItem('kaiqiao.save.v1'))?.selectedGrade === 2);
+  await p2.getByRole('button', { name: '学情', exact: true }).click();
+  const downloading = p2.waitForEvent('download');
+  await p2.getByRole('button', { name: '导出备份', exact: true }).click();
+  const download = await downloading;
+  const file = await download.path();
+  const raw = await readFile(file, 'utf8');
+  assert.equal(JSON.parse(raw).version, 2);
+  assert.equal(readPracticeBackup(raw).data.selectedGrade, 2);
+
+  await p2.getByRole('button', { name: '首页', exact: true }).click();
+  await p2.locator('#grade').selectOption('4');
+  await p2.waitForFunction(() => JSON.parse(localStorage.getItem('kaiqiao.save.v1'))?.selectedGrade === 4);
+  const before = await save();
+  await p2.getByRole('button', { name: '学情', exact: true }).click();
+  await p2.getByLabel('选择备份文件').setInputFiles(file);
+  await p2.getByRole('button', { name: '确认替换并恢复' }).click();
+  await p2.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click();
+  assert.equal(await save(), before);
+  await p2.getByRole('button', { name: '确认替换并恢复' }).click();
+  await p2.getByRole('dialog').getByRole('button', { name: '确认导入', exact: true }).click();
+  await p2.getByText('已恢复学习记录。', { exact: true }).waitFor();
+  assert.equal(JSON.parse(await save()).selectedGrade, 2);
+  assert.equal(JSON.parse(await save()).archiveEpoch, 1);
   assert.deepEqual(requests, []);
   await local.close();
-  console.log('PASS 离线单文件版 offline.html（file://）进课堂正常，无网络请求');
+  console.log('PASS 离线单文件版 offline.html（file://）进入课堂、导出 V2、取消、确认恢复，全程无网络请求');
 } finally { await browser.close(); await server.close(); }

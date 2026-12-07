@@ -19,10 +19,9 @@ import { Board, PlayerControls } from "./board";
 import { ImportPanel } from "./import-panel";
 import { AiPanel, useAiConfig } from "./ai-panel";
 import { createAiRequests } from "@/lib/lesson/ai";
-import { clearClassLog, loadClassLog, masteryOf, recordAnswer, type ClassLog } from "@/lib/lesson/class-log";
+import { loadClassLog, masteryOf, type ClassLog } from "@/lib/lesson/class-log";
 import { boardAt } from "@/lib/lesson/timeline";
 import { clearLesson, peekLesson } from "@/lib/lesson/today";
-import { recordActivity } from "@/lib/activity";
 import { Quiz, type QuizRecord } from "./quiz";
 import { TopicPractice } from "./topic-practice";
 import { ExplorationLabs } from "./exploration-labs";
@@ -100,8 +99,9 @@ export function Classroom() {
   const setStoreGrade = useMath((s) => s.setGrade);
   const setStoreGradeQuiet = useMath((s) => s.setGradeQuiet);
 
+  const revision = useMath((s) => s.revision);
   const [log, setLog] = useState<ClassLog>({});
-  useEffect(() => { setLog(loadClassLog(safeLocalStorage())); }, [open]);
+  useEffect(() => { setLog(loadClassLog(safeLocalStorage())); }, [open, revision]);
 
   if (open) return <LessonView demo={open.demo} grade={open.grade ?? grade} unitTitle={open.unit} unitId={open.unitId} preset={open.preset} onBack={() => { setOpen(null); window.scrollTo({ top: 0, behavior: "instant" }); }} />;
 
@@ -139,7 +139,7 @@ export function Classroom() {
       })}</ol>}
     {subject === "science" && <ExplorationLabs active={null} onSelect={setLab} kind="science" grade={grade} />}
     {grade === 3 && subject === "math" ? <section className="class-lab-entry"><Lightbulb size={20} /><div><strong>三年级理解实验室</strong><small>18 个知识单元，配分步讲解、动手小实验和单元小测</small></div><button type="button" onClick={() => { setStoreGrade(3); go("learn"); }}>进入理解实验室</button></section> : null}
-    <ClassLogCard log={log} onClear={() => { clearClassLog(safeLocalStorage()); setLog({}); }} />
+    <ClassLogCard log={log} onClear={() => { useMath.getState().clearClassRecords(); }} />
     <ImportPanel grade={grade} onOpen={(demo) => { const g = DEMOS[demo].grades.includes(grade) ? grade : DEMOS[demo].grades[0]; setOpen({ demo, unit: "导入资料", grade: g }); window.scrollTo({ top: 0, behavior: "instant" }); }} />
     </>}
   </div>;
@@ -168,10 +168,12 @@ function PracticeButton({ topic, onPractice }: { topic: TaxonomyTopic; onPractic
 function DiagnosticSelfCheck({ topic, onPractice, onPlay }: { topic: TaxonomyTopic; onPractice: (t: TaxonomyTopic) => void; onPlay: (t: TaxonomyTopic) => void }) {
   const [showAnswer, setShowAnswer] = useState(false);
   const [result, setResult] = useState<"ok" | "no" | null>(null);
+  const submitted = useRef(false);
   const chain = useMemo(() => (result === "no" ? traceBack(topic.id) : []), [result, topic.id]);
   const answer = (ok: boolean) => {
-    if (result !== null) return;
-    recordActivity(safeLocalStorage(), ok);
+    if (submitted.current) return;
+    submitted.current = true;
+    useMath.getState().recordPracticeAnswer(ok);
     setResult(ok ? "ok" : "no");
   };
   return <>
@@ -439,8 +441,8 @@ function LessonSession({ demo, grade, unitTitle, unitId, onBack, preset }: Lesso
         </li>)}</ol>}
     </section> : null}
     {gameTopic ? <div ref={gameRef}><MicroGamePanel topic={gameTopic} onClose={() => setGameTopic(null)} onPractice={(t) => { setGameTopic(null); setPracticeTopic(t); }} /></div> : null}
-    {practiceTopic ? <div ref={practiceRef}><TopicPractice topicId={practiceTopic.id} topicName={practiceTopic.name} onClose={() => setPracticeTopic(null)} onRecord={(ok) => { recordActivity(safeLocalStorage(), ok); }} /></div> : null}
-    <div ref={quizRef}>{showQuiz ? <Quiz demo={demo} grade={grade} nextLevel={tutor.level} setNextLevel={(level) => setTutor((t) => ({ ...t, level }))} nonce={quizNonce} onRecord={(r) => { aiRequests.cancel(); if (!r.ok) setLastWrong(r); const store = safeLocalStorage(); recordAnswer(store, demo, r.ok); recordActivity(store, r.ok); }} />
+    {practiceTopic ? <div ref={practiceRef}><TopicPractice topicId={practiceTopic.id} topicName={practiceTopic.name} onClose={() => setPracticeTopic(null)} onRecord={(ok) => { useMath.getState().recordPracticeAnswer(ok); }} /></div> : null}
+    <div ref={quizRef}>{showQuiz ? <Quiz demo={demo} grade={grade} nextLevel={tutor.level} setNextLevel={(level) => setTutor((t) => ({ ...t, level }))} nonce={quizNonce} onRecord={(r) => { aiRequests.cancel(); if (!r.ok) setLastWrong(r); useMath.getState().recordPracticeAnswer(r.ok, demo); }} />
       : <button type="button" className="quiz-start" onClick={() => ask("quiz")}>开始随堂练习</button>}</div>
   </div>;
 }

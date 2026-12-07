@@ -7,7 +7,7 @@ import { CLASS_LOG_KEY } from '../lesson/class-log.ts';
 import { ACTIVITY_KEY } from '../activity.ts';
 const data = () => ({ [SAVE_KEY]: emptyPersist(), [CLASS_LOG_KEY]: {}, [ACTIVITY_KEY]: {}, [REVIEW_CONTENT_KEY]: {}, [REVIEW_SCHEDULE_KEY]: {} });
 const backup = () => createPracticeBackup(data(), 'https://yanghat.cn', '2026-10-29T00:00:00.000Z');
-test('导出信封与五键白名单', () => { const b = createPracticeBackup({ ...data(), 'kaiqiao-ai': 'secret' }, 'https://yanghat.cn'); assert.equal(b.app, 'kaiqiao'); assert.equal(b.kind, 'practice-backup'); assert.equal(b.version, 1); assert.equal(Object.keys(b.data).length, 5); assert.ok(!('kaiqiao-ai' in b.data)); });
+test('导出信封与五键白名单', () => { const b = createPracticeBackup({ ...data(), 'kaiqiao-ai': 'secret' }, 'https://yanghat.cn'); assert.equal(b.app, 'kaiqiao'); assert.equal(b.kind, 'practice-backup'); assert.equal(b.version, 2); assert.equal(Object.keys(b.data).length, 5); assert.ok(!('kaiqiao-ai' in b.data)); });
 test('往返', () => { const b = backup(), r = readPracticeBackup(JSON.stringify(b)); assert.deepEqual(r.data, emptyPersist()); assert.deepEqual(r.extras, { classLog: {}, activity: {}, review: { content: {}, schedule: {} } }); });
 test('导出省略家长口令，重新读入时保留愿望记录和余额', () => {
   const save = emptyPersist();
@@ -20,11 +20,11 @@ test('导出省略家长口令，重新读入时保留愿望记录和余额', ()
   assert.deepEqual(readBackup(legacy).data.wishes, { ...save.wishes, pin: '' });
   assert.equal(save.wishes.pin, '2580');
 });
-test('兼容两种带家长口令的旧备份，恢复后口令为空', () => {
+test('读取两种带口令的旧备份会忽略文件中的口令', () => {
   const save = emptyPersist();
   save.wishes = { ...save.wishes, pin: '2580', balance: 4 };
   const legacy = JSON.stringify({ app: 'kaiqiao', format: 1, data: save });
-  const current = JSON.stringify({ ...backup(), data: { ...data(), [SAVE_KEY]: save } });
+  const current = JSON.stringify({ ...backup(), version: 1, data: { ...data(), [SAVE_KEY]: save } });
   for (const raw of [legacy, current]) {
     assert.deepEqual(readPracticeBackup(raw).data.wishes, { ...save.wishes, pin: '' });
   }
