@@ -1,4 +1,4 @@
-import { SAVE_KEY, TOPUP_KEY, parseSave, parseTopup, type PersistShape, type BackupExtras, type TopupState } from './save.ts';
+import { SAVE_KEY, TOPUP_KEY, backupSaveData, parseBackupSave, parseTopup, type PersistShape, type BackupExtras, type TopupState } from './save.ts';
 import { REVIEW_CONTENT_KEY, REVIEW_SCHEDULE_KEY, parseReview } from './review.ts';
 import { CLASS_LOG_KEY, classLogForBackup, classLogEntry } from '../lesson/class-log.ts';
 import { ACTIVITY_KEY, activityForBackup, parseActivityRecord } from '../activity.ts';
@@ -7,7 +7,7 @@ export const PRACTICE_KEYS = [SAVE_KEY, CLASS_LOG_KEY, ACTIVITY_KEY, REVIEW_CONT
 const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 function checked(data: unknown) {
   if (!obj(data) || !PRACTICE_KEYS.every(k => Object.hasOwn(data, k))) throw new Error('备份缺少练习记录，请选择完整备份。');
-  const save = parseSave(data[SAVE_KEY]);
+  const save = parseBackupSave(data[SAVE_KEY]);
   const log = classLogForBackup(data[CLASS_LOG_KEY]);
   if (!obj(data[CLASS_LOG_KEY]) || Object.entries(data[CLASS_LOG_KEY]).some(([k, v]) => !/^[a-z0-9-]{1,40}$/.test(k) || !classLogEntry(v))) throw new Error('课堂记录格式不正确，原有记录未改变。');
   const activityRaw = data[ACTIVITY_KEY];
@@ -22,7 +22,7 @@ export function createPracticeBackup(data: Record<string, unknown>, origin: stri
   // 没有充值记录时不写这个键，旧版读到会直接忽略。
   const topup = data[TOPUP_KEY] === undefined ? undefined : parseTopup(data[TOPUP_KEY]);
   return { app: 'kaiqiao', kind: 'practice-backup', version: 1, exportedAt, origin,
-    data: { [SAVE_KEY]: save, [CLASS_LOG_KEY]: log, [ACTIVITY_KEY]: activity, [REVIEW_CONTENT_KEY]: review.content, [REVIEW_SCHEDULE_KEY]: review.schedule },
+    data: { [SAVE_KEY]: backupSaveData(save), [CLASS_LOG_KEY]: log, [ACTIVITY_KEY]: activity, [REVIEW_CONTENT_KEY]: review.content, [REVIEW_SCHEDULE_KEY]: review.schedule },
     ...(topup ? { topup } : {}) };
 }
 export type PracticeImport = { data: PersistShape; extras: BackupExtras | null; exportedAt: string | null; ignored: number };
@@ -32,7 +32,7 @@ export function readPracticeBackup(raw: string): PracticeImport {
   try { b = JSON.parse(raw); } catch { throw new Error('文件不是有效的 JSON，请选择全览数学导出的备份。'); }
   // Historical main@17a2502 envelope: same strict validators, same UI confirmation/restore transaction.
   if (obj(b) && b.app === 'kaiqiao' && b.format === 1 && !Object.hasOwn(b, 'kind')) {
-    const save = parseSave(b.data);
+    const save = parseBackupSave(b.data);
     const exportedAt = b.exportedAt === undefined ? null : b.exportedAt;
     if (exportedAt !== null && (typeof exportedAt !== 'string' || !Number.isFinite(Date.parse(exportedAt)))) throw new Error('备份时间格式不正确。');
     if (b.extras === undefined || b.extras === null) return { data: save, extras: null, exportedAt, ignored: 0 };

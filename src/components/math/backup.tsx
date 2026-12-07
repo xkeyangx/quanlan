@@ -73,7 +73,7 @@ export function Backup() {
       <a className="text-xs underline" href="mailto:hello@yanghat.cn?subject=%E5%85%A8%E8%A7%88%E6%95%B0%E5%AD%A6%E5%8F%8D%E9%A6%88">意见反馈：hello@yanghat.cn</a>
       <p className="text-xs leading-relaxed text-muted-foreground">不用注册，不收集个人信息；练习记录只保存在本机浏览器，换设备或清理浏览器数据前请先导出备份。默认不启用联网 AI；主动使用 AI 时会发送课堂内容、提问及相关错题作答，发送前会自动隐去疑似姓名、电话等，但仍请勿在提问中填写个人信息。自备接口会向所填服务商发送请求。</p>
       <h3 id="backup-title" className="flex items-center gap-2 text-[15px]"><ShieldCheck size={17} className="text-primary" />备份与恢复</h3>
-      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">记录只在本机浏览器，建议定期导出备份。备份包含今日复习题目与到期日、练习、课堂记录、最近 60 天的每日题数，以及点数余额和充值订单。换设备或清理浏览器前，先保存一份。</p>
+      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">记录只在本机浏览器，建议定期导出备份。备份包含今日复习题目与到期日、练习、课堂记录、最近 60 天的每日题数，以及点数余额和充值订单。换设备或清理浏览器前，先保存一份。备份里不含家长口令，恢复后请重新设置。</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button variant="secondary" className="text-xs" onClick={exportCurrent}><Download />导出备份</Button>
         <Button variant="outline" className="text-xs" disabled={reading} onClick={() => fileInput.current?.click()}><FolderOpen />{reading ? "正在读取…" : "导入备份"}</Button>
@@ -90,7 +90,7 @@ export function Backup() {
           <p className="mt-2 text-xs leading-relaxed">{pending.extras ? <>同时包含课堂记录 {Object.keys(pending.extras?.classLog ?? {}).length} 节、最近有答题的 {Object.values(pending.extras?.activity ?? {}).filter((d) => d.n > 0).length} 天{pending.extras?.topup ? <>、点数余额 {pending.extras.topup.balance} 点、充值订单 {pending.extras.topup.orders.length} 笔</> : null}。</> : <>旧备份没有课堂和每日题数，将保留本机这两项记录。</>}导入会替换本机所有年级的练习记录，不会合并。请先导出当前备份。</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <ConfirmAction title="导入备份？" description={`导入会覆盖本机现有练习记录，不会合并。备份时间：${pending.exportedAt ? new Date(pending.exportedAt).toLocaleString('zh-CN') : '旧备份未记录时间'}；累计 ${pending.data.stats.answered} 题，${pending.data.wrong.length} 道错题，课堂 ${Object.keys(pending.extras?.classLog ?? {}).length} 节，复习 ${Object.keys(pending.extras?.review?.schedule ?? {}).length} 道。确定导入？`} confirmLabel="确认导入" onConfirm={() => {
-              if (restore(pending.data, pending.extras)) { setPending(null); note("已恢复备份。"); }
+              if (restore(pending.data, pending.extras)) { setPending(null); note("已恢复备份。请到家长区，算一道题后重新设置口令。"); }
               else note("恢复失败，请检查浏览器存储空间；已尝试回滚原有记录。", true);
             }}><Button>确认替换并恢复</Button></ConfirmAction>
             <Button variant="ghost" onClick={() => setPending(null)}>取消</Button>

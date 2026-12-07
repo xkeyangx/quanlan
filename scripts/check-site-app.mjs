@@ -83,6 +83,14 @@ try {
   assert.ok(entries.every(href => href.startsWith('/?practice=1')), entries.join(', '));
   assert.equal(await page.evaluate(() => navigator.serviceWorker?.controller ?? null), null);
 
+  const hashEntry = await page.goto(base + '/?practice=1#/start?lesson=decimal-div&grade=5&other=ignored');
+  assert.equal(hashEntry.fromServiceWorker(), false);
+  const hashFrame = page.locator('#practice-frame');
+  assert.equal(await hashFrame.getAttribute('src'), '/app/#grade=5');
+  await page.frameLocator('#practice-frame').locator('#grade').waitFor();
+  await (await appFrame()).waitForFunction(() => document.querySelector('#grade')?.value === '5');
+
+  await page.goto(base + '/');
   await page.getByRole('link', { name: '进入全览数学', exact: false }).first().click();
   await page.frameLocator('iframe[title="全览数学练习"]').getByText('练习年级', { exact: true }).waitFor();
   assertPracticeUrl(page);
@@ -153,16 +161,19 @@ try {
   await page.getByRole('heading', { name: /把数学想明白/ }).waitFor();
   assert.equal(await page.locator('#practice-frame').count(), 0);
   assert.equal((await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? '')).includes('/app/sw.js'), false);
-  await page.goto(base + '/?practice=1');
+  await page.goto(base + '/?practice=1#grade=4&other=ignored');
   await app().getByText('练习年级', { exact: true }).waitFor();
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await (await appFrame()).waitForFunction(() => !!navigator.serviceWorker.controller);
   await context.setOffline(true);
-  await page.reload();
+  const offline = await page.reload();
+  assert.equal(offline.fromServiceWorker(), true);
   await app().getByText('练习年级', { exact: true }).waitFor();
+  assert.equal(await hashFrame.getAttribute('src'), '/app/#grade=4');
+  await (await appFrame()).waitForFunction(() => document.querySelector('#grade')?.value === '4');
   assertPracticeUrl(page);
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
   assertSameOriginMetrics(events, base);
-  console.log('PASS: 主站入口 /?practice=1、地址栏无 /app/、iframe 内嵌、手机复习与刷新、课程直达、顶层 /app/ 回到 /?practice=1、练习 SW 不改写门面、离线刷新');
+  console.log('PASS: 主站入口 /?practice=1、地址栏无 /app/、iframe 内嵌、手机复习与刷新、课程直达、顶层 /app/ 回到 /?practice=1、练习 SW 不改写门面、在线和离线刷新均保留年级并过滤其余哈希参数');
 } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)); }

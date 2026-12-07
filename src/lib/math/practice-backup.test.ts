@@ -1,14 +1,35 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPracticeBackup, readPracticeBackup, BACKUP_LIMIT, backupFilename } from './practice-backup.ts';
-import { emptyPersist, SAVE_KEY, TOPUP_KEY, exportBackup } from './save.ts';
+import { emptyPersist, SAVE_KEY, TOPUP_KEY, exportBackup, readBackup } from './save.ts';
 import { REVIEW_CONTENT_KEY, REVIEW_SCHEDULE_KEY } from './review.ts';
 import { CLASS_LOG_KEY } from '../lesson/class-log.ts';
 import { ACTIVITY_KEY } from '../activity.ts';
 const data = () => ({ [SAVE_KEY]: emptyPersist(), [CLASS_LOG_KEY]: {}, [ACTIVITY_KEY]: {}, [REVIEW_CONTENT_KEY]: {}, [REVIEW_SCHEDULE_KEY]: {} });
 const backup = () => createPracticeBackup(data(), 'https://yanghat.cn', '2026-10-29T00:00:00.000Z');
 test('导出信封与五键白名单', () => { const b = createPracticeBackup({ ...data(), 'kaiqiao-ai': 'secret' }, 'https://yanghat.cn'); assert.equal(b.app, 'kaiqiao'); assert.equal(b.kind, 'practice-backup'); assert.equal(b.version, 1); assert.equal(Object.keys(b.data).length, 5); assert.ok(!('kaiqiao-ai' in b.data)); });
-test('往返', () => { const b = backup(), r = readPracticeBackup(JSON.stringify(b)); assert.deepEqual(r.data, b.data[SAVE_KEY]); assert.deepEqual(r.extras, { classLog: {}, activity: {}, review: { content: {}, schedule: {} } }); });
+test('往返', () => { const b = backup(), r = readPracticeBackup(JSON.stringify(b)); assert.deepEqual(r.data, emptyPersist()); assert.deepEqual(r.extras, { classLog: {}, activity: {}, review: { content: {}, schedule: {} } }); });
+test('导出省略家长口令，重新读入时保留愿望记录和余额', () => {
+  const save = emptyPersist();
+  save.wishes = { ...save.wishes, pin: '2580', balance: 4, wishes: [{ id: 'wish', text: '去公园', price: 3, createdAt: 1 }] };
+  const current = createPracticeBackup({ ...data(), [SAVE_KEY]: save }, 'https://yanghat.cn');
+  const legacy = exportBackup(save);
+  assert.equal(Object.hasOwn(current.data[SAVE_KEY].wishes, 'pin'), false);
+  assert.equal(Object.hasOwn(JSON.parse(legacy).data.wishes, 'pin'), false);
+  assert.deepEqual(readPracticeBackup(JSON.stringify(current)).data.wishes, { ...save.wishes, pin: '' });
+  assert.deepEqual(readBackup(legacy).data.wishes, { ...save.wishes, pin: '' });
+  assert.equal(save.wishes.pin, '2580');
+});
+test('兼容两种带家长口令的旧备份，恢复后口令为空', () => {
+  const save = emptyPersist();
+  save.wishes = { ...save.wishes, pin: '2580', balance: 4 };
+  const legacy = JSON.stringify({ app: 'kaiqiao', format: 1, data: save });
+  const current = JSON.stringify({ ...backup(), data: { ...data(), [SAVE_KEY]: save } });
+  for (const raw of [legacy, current]) {
+    assert.deepEqual(readPracticeBackup(raw).data.wishes, { ...save.wishes, pin: '' });
+  }
+  assert.equal(readBackup(legacy).data.wishes.pin, '');
+});
 test('充值记录进备份：余额和订单能找回来，data 仍是五键白名单', () => {
   const topup = { balance: 500, orders: [{ id: 'KQ2345', points: 500, payableFen: 503, createdAt: 1764500000000, redeemed: true }] };
   const b = createPracticeBackup({ ...data(), [TOPUP_KEY]: topup }, 'https://yanghat.cn');

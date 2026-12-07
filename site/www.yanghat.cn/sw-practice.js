@@ -15,7 +15,11 @@ const SHELL = `<!doctype html>
 var params=new URLSearchParams(location.search);
 var inner=new URLSearchParams();
 ["lesson","grade"].forEach(function(key){var value=params.get(key);if(value)inner.set(key,value);});
-document.getElementById("practice-frame").src="/app/"+(inner.toString()?"?"+inner.toString():"")+location.hash;
+var fragment=location.hash.slice(1);
+var hashParams=new URLSearchParams(fragment.slice(fragment.indexOf("?")+1));
+var hashGrade=hashParams.get("grade");
+var hash=/^[1-6]$/.test(hashGrade)?"#grade="+hashGrade:"";
+document.getElementById("practice-frame").src="/app/"+(inner.toString()?"?"+inner.toString():"")+hash;
 if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw-practice.js").catch(function(){});
 </script>
 </body>

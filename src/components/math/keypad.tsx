@@ -36,7 +36,7 @@ export function Keypad({
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       const api = keyApi.current;
-      if (api.disabled || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.repeat) return;
+      if (api.disabled || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.repeat) return;
       const target = event.target;
       if (target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
       if (/^\d$/.test(event.key)) { event.preventDefault(); api.press(event.key); }
@@ -44,7 +44,10 @@ export function Keypad({
       else if (event.key === "." && api.kind === "dec") { event.preventDefault(); api.press("."); }
       else if (event.key.toLowerCase() === "r" && api.kind === "remainder") { event.preventDefault(); api.press("余"); }
       else if (event.key === "Enter") {
-        if (target instanceof HTMLElement && target.closest("button") && !target.closest(".keypad")) return;
+        if (!(target instanceof Element) || target.closest('button, a[href], summary, [role="button"]')) return;
+        // 进入练习时，页面会先把焦点放在 main 上。
+        const inPractice = target.matches(".app-shell--focus .main-content") || target.closest(".question-card, .answer-area");
+        if (target !== document.body && !inPractice) return;
         event.preventDefault(); if (api.valid) api.onSubmit();
       }
     };

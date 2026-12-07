@@ -231,8 +231,23 @@ export function parseTopup(value: unknown): TopupState {
   return { balance: v.balance, orders };
 }
 
+export function backupSaveData(save: PersistShape) {
+  const { pin, ...wishes } = save.wishes;
+  return { ...save, wishes };
+}
+
+export function parseBackupSave(data: unknown): PersistShape {
+  // 新备份省略口令字段，旧备份可能带有口令。恢复后一律重新设置。
+  if (record(data) && record(data.wishes) && !Object.hasOwn(data.wishes, "pin")) {
+    data = { ...data, wishes: { ...data.wishes, pin: "" } };
+  }
+  const save = parseSave(data);
+  save.wishes.pin = "";
+  return save;
+}
+
 export function exportBackup(data: PersistShape, extras?: BackupExtras | null): string {
-  const payload: Record<string, unknown> = { app: "kaiqiao", format: 1, exportedAt: new Date().toISOString(), data: parseSave(data) };
+  const payload: Record<string, unknown> = { app: "kaiqiao", format: 1, exportedAt: new Date().toISOString(), data: backupSaveData(parseSave(data)) };
   if (extras) payload.extras = { classLog: classLogForBackup(extras.classLog), activity: activityForBackup(extras.activity), ...(extras.review ? { review: parseReview(extras.review) } : {}), ...(extras.topup ? { topup: parseTopup(extras.topup) } : {}) };
   return JSON.stringify(payload, null, 2);
 }
@@ -242,7 +257,7 @@ export function readBackup(raw: string): { data: PersistShape; extras: BackupExt
   let backup: unknown;
   try { backup = JSON.parse(raw); } catch { throw new Error("文件不是有效的 JSON 备份。"); }
   if (!record(backup) || backup.app !== "kaiqiao" || backup.format !== 1) throw new Error("请选择全览数学导出的备份文件。");
-  const data = parseSave(backup.data);
+  const data = parseBackupSave(backup.data);
   if (backup.extras === undefined || backup.extras === null) return { data, extras: null };
   if (!record(backup.extras) || !("classLog" in backup.extras) || !("activity" in backup.extras)) throw new Error("这份备份的课堂记录或每日题数不完整，没有恢复任何内容。");
   return { data, extras: { classLog: classLogForBackup(backup.extras.classLog), activity: activityForBackup(backup.extras.activity), ...(backup.extras.review !== undefined ? { review: parseReview(backup.extras.review) } : {}), ...(backup.extras.topup !== undefined ? { topup: parseTopup(backup.extras.topup) } : {}) } };

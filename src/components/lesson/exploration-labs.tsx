@@ -14,7 +14,7 @@ const aiLabs = [
 ] as const;
 const scienceLabs = [
   { id: "float", title: "谁会浮在水面", grades: [1, 2, 3], ages: "一至三年级", caption: "先猜，再观察软木、泡沫和玻璃珠。", badge: "浮沉观察员" },
-  { id: "heat", title: "热沿哪条路走得快", grades: [4, 5, 6], ages: "四至六年级", caption: "给两根材料相同的加热条件，观察热传过去的快慢。", badge: "热传导观察员" },
+  { id: "heat", title: "热沿哪条路走得快", grades: [4, 5, 6], ages: "四至六年级", caption: "比一比金属棒和木棒谁传热快。", badge: "热传导观察员" },
   { id: "contour", title: "给小山画地图", grades: [5, 6], ages: "五至六年级拓展", caption: "调高水平面，观察同一高度的线怎样变。", badge: "地形观察员" },
 ] as const;
 
@@ -68,8 +68,8 @@ export function ExplorationLabs({ active, onSelect, grade, kind }: Props & { kin
 }
 
 type Done = { onComplete: () => void };
-const Choice = ({ pressed, onClick, children }: { pressed?: boolean; onClick: () => void; children: ReactNode }) =>
-  <button className="explore-choice" type="button" aria-pressed={pressed} onClick={onClick}>{children}</button>;
+const Choice = ({ pressed, disabled, onClick, children }: { pressed?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) =>
+  <button className="explore-choice" type="button" aria-pressed={pressed} disabled={disabled} onClick={onClick}>{children}</button>;
 
 function DragCard({ children, onSelect, onDrop, pressed }: { children: ReactNode; onSelect: () => void; onDrop: (x: number, y: number) => void; pressed?: boolean }) {
   const start = useRef<{ x: number; y: number } | null>(null);
@@ -195,9 +195,9 @@ function PollChart({ votes, label }: { votes: number[]; label: string }) {
 }
 
 function SampleLab({ onComplete }: Done) {
-  const [guess, setGuess] = useState<string | null>(null);
+  const [guess, setGuess] = useState<(typeof polls)[number] | null>(null);
   const [batch, setBatch] = useState(0);
-  const [review, setReview] = useState(false);
+  const [review, setReview] = useState<"retry" | "complete" | null>(null);
   const votes = counts[batch];
   const top = polls[votes.indexOf(Math.max(...votes))];
   return <>
@@ -209,11 +209,10 @@ function SampleLab({ onComplete }: Done) {
       {!guess ? <><h3>你猜最后得票最多的是哪项？</h3><div className="explore-options">{polls.map(name => <Choice key={name} onClick={() => setGuess(name)}>{name}</Choice>)}</div></> :
         <p aria-live="polite">你刚才猜「{guess}」。机器人现在说「{top}得票最多」。{batch === 0 ? "它只看过第一组。" : ""}</p>}
       {guess && batch < 2 && <button className="explore-primary" type="button" onClick={() => setBatch(batch + 1)}>{batch === 0 ? "补上跳绳组的票" : "补上最后一组票"}</button>}
-      {batch === 2 && !review && <div className="explore-section"><h3>为什么前后结论不同？</h3>
-        <div className="explore-options"><Choice onClick={() => { setReview(true); onComplete(); }}>第一次只看了一组</Choice><Choice onClick={() => setGuess("再想想")}>同学换了喜好</Choice></div>
-        {guess === "再想想" && <p role="status">同学没有改票。对比一下两张图的总票数。</p>}
+      {batch === 2 && review !== "complete" && <div className="explore-section"><h3>为什么前后结论不同？</h3>
+        <div className="explore-options"><Choice onClick={() => { setReview("complete"); onComplete(); }}>第一次只看了一组</Choice><Choice onClick={() => setReview("retry")}>同学换了喜好</Choice></div>
       </div>}
-      {review && <p>先问数据代表谁。用一组人的票，不能替全班下结论。</p>}
+      <p role="status">{review === "retry" ? "同学没有改票。对比一下两张图的总票数。" : review === "complete" ? "先问数据代表谁。用一组人的票，不能替全班下结论。" : ""}</p>
     </div>
   </>;
 }
@@ -324,19 +323,24 @@ function FloatLab({ onComplete }: Done) {
 function HeatLab({ onComplete }: Done) {
   const [guess, setGuess] = useState("");
   const [clock, setClock] = useState(0);
-  const [verified, setVerified] = useState(false);
+  const [result, setResult] = useState<"retry" | "complete" | null>(null);
+  const record = () => {
+    const correct = guess === "金属棒";
+    setResult(correct ? "complete" : "retry");
+    if (correct) onComplete();
+  };
   return <>
     <h2>比较一样粗、一样长的金属棒和木棒</h2>
-    <p>让两根棒的左端同时靠近同一个热源。在这个示意模型里，哪根棒的右端会先感到温度变化？</p>
-    <div className="explore-options">{["金属棒", "木棒", "一样快"].map(x => <Choice pressed={guess === x} key={x} onClick={() => !clock && setGuess(x)}>{x}</Choice>)}</div>
-    {guess && <><label className="explore-slider">加热时间（示意）<input type="range" min="0" max="10" step="1" value={clock} onChange={e => setClock(Number(e.target.value))} /></label>
+    <p>让两根棒的左端同时靠近同一个热源。哪根棒的右端温度会先变？</p>
+    <div className="explore-options">{["金属棒", "木棒", "一样快"].map(x => <Choice pressed={guess === x} disabled={result === "complete" || (clock > 0 && result !== "retry")} key={x} onClick={() => setGuess(x)}>{x}</Choice>)}</div>
+    {guess && <><label className="explore-slider">加热时间（模拟）<input type="range" min="0" max="10" step="1" value={clock} onChange={e => setClock(Number(e.target.value))} /></label>
       <div className="explore-chart">{[["金属棒", 2], ["木棒", 1]].map(([label, coefficient]) => <div key={label}><span>{label}</span>
         <progress className="heat-bar" value={Math.min(10, clock * Number(coefficient))} max={10} aria-label={`${label}受热区域`} /><b>{clock >= (coefficient === 2 ? 5 : 10) ? "右端有变化" : "右端未变"}</b>
       </div>)}</div>
       <p>颜色只表示温度变化范围，用来比较趋势。</p>
     </>}
-    {clock >= 5 && !verified && <button className="explore-primary" type="button" onClick={() => { setVerified(true); onComplete(); }}>记录观察</button>}
-    {verified && <p role="status">在其他条件相同时，金属棒比木棒更容易传热。比较材料时，要保持长度、粗细和加热条件相同。</p>}
+    {clock >= 5 && result !== "complete" && <button className="explore-primary" type="button" onClick={record}>记录观察</button>}
+    <p role="status">{result === "retry" ? "再看看哪根棒的右端先变。选一选，再记录。" : result === "complete" ? "在其他条件相同时，金属棒比木棒更容易传热。比较材料时，要保持长度、粗细和加热条件相同。" : ""}</p>
   </>;
 }
 
@@ -344,13 +348,18 @@ function ContourLab({ onComplete }: Done) {
   const [guess, setGuess] = useState("");
   const [level, setLevel] = useState(1);
   const [touched, setTouched] = useState(false);
-  const [done, setDone] = useState(false);
+  const [result, setResult] = useState<"retry" | "complete" | null>(null);
   const height = 142 - level * 25;
   const half = 58 * (height - 42) / 100;
+  const record = () => {
+    const correct = guess === "变小";
+    setResult(correct ? "complete" : "retry");
+    if (correct) onComplete();
+  };
   return <>
     <h2>从侧面看一座小山，再从上面看</h2>
     <p>这是一个规则的圆锥形小山。猜一猜，水平面升高时，切出来的圆会怎样变？</p>
-    <div className="explore-options">{["变大", "变小", "不变"].map(x => <Choice key={x} pressed={guess === x} onClick={() => setGuess(x)}>{x}</Choice>)}</div>
+    <div className="explore-options">{["变大", "变小", "不变"].map(x => <Choice key={x} pressed={guess === x} disabled={result === "complete"} onClick={() => setGuess(x)}>{x}</Choice>)}</div>
     {guess && <>
       <label className="explore-slider">调节水平面高度<input type="range" min="1" max="3" value={level} onChange={e => { setLevel(Number(e.target.value)); setTouched(true); }} /></label>
       <div className="contour-views">
@@ -364,8 +373,8 @@ function ContourLab({ onComplete }: Done) {
         </svg><figcaption>俯视 · 同一圈高度相同</figcaption></figure>
       </div>
     </>}
-    {touched && !done && <button className="explore-primary" type="button" onClick={() => { setDone(true); onComplete(); }}>记录观察</button>}
-    {done && <p role="status">这座小山越往上越窄，圆就越小。把同一高度的点连起来，从上面看就是一条等高线。</p>}
+    {touched && result !== "complete" && <button className="explore-primary" type="button" onClick={record}>记录观察</button>}
+    <p role="status">{result === "retry" ? "再看看水平面调高时，圆怎么变。选一选，再记录。" : result === "complete" ? "这座小山越往上越窄，圆就越小。把同一高度的点连起来，从上面看就是一条等高线。" : ""}</p>
   </>;
 }
 

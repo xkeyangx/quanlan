@@ -27,6 +27,13 @@
   --color-ok: #285847;
   --color-paper: #ffffff;
   --color-lantern: #936a24;
+  --color-badge-bg: #f3e8d9;
+  --color-badge-text: #855921;
+  --color-lantern-unlit-bg: #f1f4ec;
+  --color-lantern-unlit-text: #626d59;
+  --color-lantern-lit-bg: #f0c96d;
+  --color-lantern-lit-text: #6b4c12;
+  --color-answer-label: #69765e;
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 20px;
@@ -57,7 +64,7 @@
 .nav-item { min-height: 49px; display: flex; align-items: center; gap: 13px; padding: 0 16px; border-radius: 13px; color: #67736a; text-align: left; font-size: 14px; font-weight: 550; transition: background .16s,color .16s; }
 .nav-item:hover { background: #eff3eb; color: var(--color-primary); }
 .nav-item.is-active { background: #e7efdf; color: #285847; font-weight: 700; }
-.nav-count { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; margin-left: auto; border-radius: 7px; background: #f3e8d9; color: #96672f; font-size: 10px; }
+.nav-count { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; margin-left: auto; border-radius: 7px; background: var(--color-badge-bg); color: var(--color-badge-text); font-size: 10px; }
 .sidebar-note { margin: auto 0 25px; padding-top: 60px; text-align: center; }
 .sidebar-note .mascot { width: 88px; margin: 0 auto 12px; }
 .sidebar-note p { color: #68765e; font-size: 11px; line-height: 1.95; }
@@ -230,7 +237,7 @@ summary::-webkit-details-marker { display: none; }
 .question-encouragement { display: flex; align-items: center; gap: 11px; margin-top: 22px; color: #68765e; font-size: 11px; }
 .question-encouragement .mascot { width: 65px; }
 .combo-badge { display: inline-flex; gap: 4px; align-items: center; color: #a77c2f; font-size: 10px; }
-.answer-label { display: block; font-size: 11px; color: #7e8b73; margin: 5px 0 12px; }
+.answer-label { display: block; font-size: 11px; color: var(--color-answer-label); margin: 5px 0 12px; }
 .answer-display { display: flex; align-items: center; justify-content: flex-end; gap: 7px; min-height: 70px; border: 1.5px solid #b7caa5; background: #fff; border-radius: 16px; padding: 10px 20px; font-size: 30px; font-weight: 600; margin-bottom: 15px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .answer-display span { color: #68765e; font-size: 12px; font-weight: 400; }
 .answer-display i { display: block; height: 25px; width: 2px; background: #91a778; }
@@ -629,7 +636,7 @@ summary::-webkit-details-marker { display: none; }
 .micro-game{margin-top:16px;padding:16px;border:1px solid #dce5d1;border-radius:16px;background:#fff}
 .micro-game-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .micro-game-head strong{font-size:16px;color:#24402a}
-.micro-game-close{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border:1px solid #d3dfc6;border-radius:10px;background:#fff;color:#456e40}
+.micro-game-close{display:inline-flex;align-items:center;justify-content:center;min-width:48px;min-height:48px;border:1px solid #d3dfc6;border-radius:10px;background:#fff;color:#456e40}
 .micro-game-note{margin:8px 0 0;font-size:14px;color:#2d4729;line-height:1.7}
 .micro-game-done{margin:10px 0 0;font-size:16px;font-weight:650;color:#2d5a2a}
 .micro-game-bar{height:8px;margin-top:10px;border-radius:999px;background:#e5eed9;overflow:hidden}
@@ -801,8 +808,8 @@ summary::-webkit-details-marker { display: none; }
 .lantern-lead { margin: 0; font-size: 13px; line-height: 1.7; color: #476247; }
 .lantern-dots { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; list-style: none; margin: 16px 0 0; padding: 0; }
 .lantern-dots li { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.lantern-dots span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #f1f4ec; color: #9aa591; font-size: 13px; }
-.lantern-dots li.is-lit span { background: #f0c96d; color: #7a5a17; }
+.lantern-dots span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--color-lantern-unlit-bg); color: var(--color-lantern-unlit-text); font-size: 13px; }
+.lantern-dots li.is-lit span { background: var(--color-lantern-lit-bg); color: var(--color-lantern-lit-text); }
 .lantern-dots li.is-today span { outline: 2px solid #285847; outline-offset: 2px; }
 .lantern-dots li.is-rest span { background: #eaf1e9; color: #285847; }
 .lantern-dots small { font-size: 10px; color: #616d66; }

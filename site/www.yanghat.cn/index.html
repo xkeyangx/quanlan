@@ -33,9 +33,13 @@
         var value = params.get(key);
         if (value) inner.set(key, value);
       });
-      window.__kaiqiaoSrc = "/app/" + (inner.toString() ? "?" + inner.toString() : "") + location.hash;
+      var fragment = location.hash.slice(1);
+      var hashParams = new URLSearchParams(fragment.slice(fragment.indexOf("?") + 1));
+      var hashGrade = hashParams.get("grade");
+      var hash = /^[1-6]$/.test(hashGrade) ? "#grade=" + hashGrade : "";
+      window.__kaiqiaoSrc = "/app/" + (inner.toString() ? "?" + inner.toString() : "") + hash;
       // 练习应用的入口脚本和样式先并行下载，不等本页样式表；文件名由 scripts/sync-app-to-site.mjs 构建时写入。
-      var APP_ENTRY = ["/app/assets/index-BtzzUZzC.js","/app/assets/index-DERIeT4p.css"];
+      var APP_ENTRY = ["/app/assets/index-3BZ6N1R-.js","/app/assets/index-CxvO5V28.css"];
       APP_ENTRY.forEach(function (href) {
         var link = document.createElement("link");
         link.rel = "preload";
@@ -90,7 +94,11 @@
 <body>
   <script>
     if (window.__kaiqiaoSrc) {
-      document.write('<iframe id="practice-frame" title="全览数学练习" src="' + String(window.__kaiqiaoSrc).replace(/"/g, "") + '"></iframe>');
+      var frame = document.createElement("iframe");
+      frame.id = "practice-frame";
+      frame.title = "全览数学练习";
+      frame.src = window.__kaiqiaoSrc;
+      document.body.appendChild(frame);
       if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw-practice.js").catch(function () {});
     }
   </script>

@@ -3,7 +3,9 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { useMath } from "./math.ts";
-import { emptyPersist, SAVE_KEY } from "../lib/math/save.ts";
+import { emptyPersist, exportBackup, SAVE_KEY } from "../lib/math/save.ts";
+import { readPracticeBackup } from "../lib/math/practice-backup.ts";
+import { checkPin } from "../lib/math/wishes.ts";
 
 let storage: Map<string, string>;
 beforeEach(() => {
@@ -148,5 +150,19 @@ describe("愿望券（store 集成）", () => {
     assert.equal(state().wishes.pin, "");
     // 灯笼本身不受影响
     assert.equal(state().lantern.total, 1);
+  });
+
+  it("恢复练习备份后旧口令失效，家长可以重新设置", () => {
+    state().addWish("一起去公园玩", 3);
+    state().setWishPin("2580");
+    const { data, extras } = readPracticeBackup(exportBackup(state()));
+
+    assert.equal(state().restore(data, extras), true);
+    assert.equal(state().wishes.wishes[0]?.text, "一起去公园玩");
+    assert.equal(checkPin(state().wishes, "2580"), false);
+    assert.equal(JSON.parse(storage.get(SAVE_KEY)!).wishes.pin, "");
+
+    state().setWishPin("7531");
+    assert.equal(checkPin(state().wishes, "7531"), true);
   });
 });

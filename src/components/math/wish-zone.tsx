@@ -82,7 +82,7 @@ function ParentGate({ onPass, onClose }: { onPass: () => void; onClose: () => vo
   };
   return <section className="surface-card parent-gate" aria-labelledby="parent-gate-title">
     <h2 id="parent-gate-title">家长区</h2>
-    <p className="muted-copy">先确认是爸爸妈妈：算一道题，或者输 4 位口令。</p>
+    <p className="muted-copy">{hasPin ? "先确认是爸爸妈妈：算一道题，或者输 4 位口令。" : "请家长先算一道题，进去后设置口令。"}</p>
     <div className="theme-tabs" aria-label="进门方式">
       <button type="button" aria-pressed={method === "question"} onClick={() => { setMethod("question"); setError(null); }}>算一道题</button>
       {hasPin ? <button type="button" aria-pressed={method === "pin"} onClick={() => { setMethod("pin"); setError(null); }}>输 4 位口令</button> : null}
@@ -95,7 +95,6 @@ function ParentGate({ onPass, onClose }: { onPass: () => void; onClose: () => vo
           onKeyDown={(e) => { if (e.key === "Enter") submitQuestion(); }} />
         <Button onClick={submitQuestion}>进去</Button>
       </div>
-      {!hasPin ? <p className="muted-copy">第一次进来先算一道题，进去后可以设置 4 位口令。</p> : null}
     </> : <>
       <div className="parent-gate-row">
         <input aria-label="4 位口令" inputMode="numeric" autoComplete="off" maxLength={4} value={pinInput} placeholder="4 位口令"

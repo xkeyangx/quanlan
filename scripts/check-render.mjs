@@ -24,6 +24,7 @@ try {
   useMath.setState({ skillStats: { add: { seen: 4, correct: 3, sumMs: 1000, firstSeen: 3, firstCorrect: 2, retrySeen: 1, retryCorrect: 1 } } });
   useMath.getState().go('report');
   const splitReport = render('备份与恢复');
+  assert.ok(splitReport.includes('备份里不含家长口令，恢复后请重新设置。'));
   assert.ok(splitReport.includes('首答正确率 67%（2/3 题）'));
   assert.ok(splitReport.includes('巩固正确率 100%（1/1 题）'));
   useMath.getState().startDaily(); render('准备');
