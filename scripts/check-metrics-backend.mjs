@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {onRequest} from '../site/functions/e.js';
 const forbidden=/console\.|CF-Connecting-IP|x-forwarded-for|user-agent|cookie|referer|\.cf/i;
+const helpDiagnostic = /console\.warn\((["'])quanlan-help-upstream-failure\1,\s*\{\s*status:\s*httpStatus,\s*description:\s*failureDescription\s*\}\);/g;
 assert.deepEqual(JSON.parse(await readFile('site/www.yanghat.cn/_routes.json','utf8')),{version:1,include:['/e','/api/help'],exclude:[]});
 for(const path of ['functions','_worker.js','wrangler.toml','wrangler.json','wrangler.jsonc','site/wrangler.toml','site/wrangler.json','site/wrangler.jsonc','site/www.yanghat.cn/_worker.js']) {
   await assert.rejects(access(path),{code:'ENOENT'});
@@ -19,13 +20,18 @@ try {
     assert.equal(result.status,0,result.stderr);
     const routes=JSON.parse(await readFile(join(dir,'routes.json'),'utf8'));
     assert.deepEqual(routes.include,['/e','/api/help']);assert.deepEqual(routes.exclude,[]);
-    let bundles=0;
+    let bundles=0, diagnosticCount=0;
     async function inspect(path) {for(const file of await readdir(path,{withFileTypes:true})) {
       const next=join(path,file.name);
       if(file.isDirectory()) await inspect(next);
-      else if(/\.m?js$/.test(file.name)){bundles++;assert.doesNotMatch(await readFile(next,'utf8'),forbidden);}
+      else if(/\.m?js$/.test(file.name)){
+        bundles++;
+        const source=await readFile(next,'utf8');
+        diagnosticCount+=[...source.matchAll(helpDiagnostic)].length;
+        assert.doesNotMatch(source.replace(helpDiagnostic,''),forbidden);
+      }
     }}
-    await inspect(dir);assert.ok(bundles>0);
+    await inspect(dir);assert.ok(bundles>0);assert.equal(diagnosticCount,1);
     console.log('PASS wrangler bundle and generated routes');
   }
 } finally {await rm(dir,{recursive:true,force:true});}

@@ -93,7 +93,65 @@ for(const content of ['',null,'<script>bad()</script>```code``` **你好** https
 test('parse failure',async()=>assert.equal((await (await call(req(),{...upstreamEnabled,HELP_DB:new D1()},async()=>new Response('{'))).json()).reason,'upstream'));
 test('fallback pricing and Beijing rollover',async()=>{const db=new D1();for(const time of ['2026-10-29T15:59:00Z','2026-10-29T16:00:00Z'])await call(req(),{...upstreamEnabled,HELP_DB:db},async()=>Response.json({choices:[{message:{content:'好'}}],usage:{prompt_tokens:100,completion_tokens:10}}),{now:()=>Date.parse(time)});assert.deepEqual(db.amount().map(r=>[r.day,r.micro]),[['2026-10-29',280],['2026-10-30',280]]);});
 test('8192 boundary and code points',async()=>{assert.equal((await call(req({v:1,q:'😀'.repeat(300)},{body:JSON.stringify({v:1,q:'😀'.repeat(300)}).padEnd(8192-600,' '),headers:{'Content-Type':'application/json; charset=utf-8'}}))).status,200);});
-test('source privacy',async()=>{const forbidden=new RegExp(['con'+'sole\\.','cf-connecting'+'-ip','x-forwarded'+'-for','user'+'-agent','coo'+'kie','refe'+'rer','\\.c'+'f'].join('|'),'i');for(const f of [...(await readdir('workers/help')).map(f=>'workers/help/'+f),'site/functions/api/help.js'])assert.doesNotMatch(await readFile(f,'utf8'),forbidden);});
+test('生产上游失败只记录真实状态和固定描述', async t => {
+ const warnings = t.mock.method(globalThis.console, 'warn', () => {});
+ const userText = '诊断合成用户完整消息';
+ const sampleKey = 'synthetic-api-key-do-not-log';
+ const sampleError = `供应商回显：${sampleKey} ${userText} private@example.invalid`;
+ const body = {v:1,q:userText};
+ const newEnv = () => ({DEEPSEEK_API_KEY:sampleKey, HELP_DB:new D1()});
+ const cases = [
+  {fetcher:async()=>new Response(sampleError,{status:429}), status:429, description:'Upstream returned a non-2xx response.', refunded:true},
+  {fetcher:async()=>{throw Error(sampleError);}, status:null, description:'Upstream network request failed.'},
+  {fetcher:async(_:unknown, init:RequestInit)=>new Promise((_,reject)=>init.signal!.addEventListener('abort',()=>reject(Error(sampleError)))), status:null, description:'Upstream request timed out.'},
+  {fetcher:async()=>new Response(sampleError,{status:200}), status:200, description:'Upstream response was unreadable or invalid.'},
+  {fetcher:async()=>Response.json({choices:[{message:{content:' ',reasoning_content:sampleError}}]}), status:200, description:'Upstream returned no usable answer.'},
+ ];
+ for (const [i, {fetcher, status, description, refunded}] of cases.entries()) {
+  const env = newEnv();
+  const response = await call(req(body), env, fetcher, {timeoutMs:5});
+  const responseText = await response.text();
+  assert.equal(JSON.parse(responseText).reason,'upstream');
+  assert.ok(!responseText.includes(sampleError));
+  assert.equal(warnings.mock.callCount(),i+1);
+  const logged = warnings.mock.calls[i].arguments;
+  assert.deepEqual(logged,['quanlan-help-upstream-failure',{status,description}]);
+  assert.ok(Array.from(description).length<=200);
+  for (const value of [sampleKey,userText,'private@example.invalid',sampleError]) assert.ok(!JSON.stringify(logged).includes(value));
+  assert.equal(env.HELP_DB.amount()[0].micro,refunded?0:reservation(userText));
+ }
+});
+
+test('已收到响应头后读取超时保留实际状态', async t => {
+ const warnings = t.mock.method(globalThis.console, 'warn', () => {});
+ const response = await call(req(), {...upstreamEnabled, HELP_DB:new D1()}, async (_:unknown, init:RequestInit) => {
+  const body = new ReadableStream({start(controller){init.signal!.addEventListener('abort',()=>controller.error(Error('synthetic read detail')));}});
+  return new Response(body, {status:202});
+ }, {timeoutMs:5});
+ assert.equal((await response.json()).reason,'upstream');
+ assert.deepEqual(warnings.mock.calls.map(c=>c.arguments),[['quanlan-help-upstream-failure',{status:202,description:'Upstream request timed out.'}]]);
+});
+
+test('成功、FAQ 和预览失败均不写生产日志', async t => {
+ const warnings = t.mock.method(globalThis.console, 'warn', () => {});
+ const env = {...upstreamEnabled, HELP_DB:new D1()};
+ assert.equal((await (await call(req(), env, async()=>upstream())).json()).source,'ai');
+ assert.equal((await (await call(req({v:1,q:'怎么开始？'}), env)).json()).reason,'faq');
+ const preview = req(undefined,{},'https://synthetic.yanghat-cn.pages.dev/api/help');
+ assert.equal((await (await call(preview, env, async()=>new Response('private error',{status:503}))).json()).reason,'upstream');
+ assert.equal(warnings.mock.callCount(),0);
+});
+
+test('source privacy',async()=>{const forbidden=new RegExp(['con'+'sole\\.','cf-connecting'+'-ip','x-forwarded'+'-for','user'+'-agent','coo'+'kie','refe'+'rer','\\.c'+'f'].join('|'),'i');
+ const diagnostic = 'console'+".warn('quanlan-help-upstream-failure', {status: httpStatus, description: failureDescription});";
+ for (const f of [...(await readdir('workers/help')).map(f=>'workers/help/'+f),'site/functions/api/help.js']) {
+  const source = await readFile(f,'utf8');
+  if (f==='workers/help/handler.js') {
+   assert.equal(source.split(diagnostic).length,2);
+   assert.doesNotMatch(source.replace(diagnostic,''),forbidden);
+  } else assert.doesNotMatch(source,forbidden);
+ }
+});
 
 test('network failure keeps reserve',async()=>{const db=new D1();const r=await call(req(),{...upstreamEnabled,HELP_DB:db},async()=>{throw Error('private upstream details');});const text=await r.text();assert.equal(JSON.parse(text).reason,'upstream');assert.ok(!text.includes('private upstream'));assert.equal(db.amount()[0].micro,reservation());});
 test('missing usage keeps reserve, answer bounded',async()=>{const db=new D1();const r=await call(req(),{...upstreamEnabled,HELP_DB:db},async()=>Response.json({choices:[{message:{content:'好'.repeat(700)}}]}));assert.equal((await r.json()).answer.length,600);assert.equal(db.amount()[0].micro,reservation());});
