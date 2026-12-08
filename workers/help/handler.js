@@ -85,13 +85,16 @@ export async function handleHelp(request, env, deps = {fetch:(input,init)=>fetch
     total+=length;if(total>2000) return reply(400);
     messages.push({role:item.role,content:redactPII(content)});
   }
-  if (env?.HELP_UPSTREAM_ENABLED !== '1') {
-    const question = messages.at(-1).content;
-    const answer = faq.find(([pattern]) => pattern.test(question))?.[1] ?? faqFallback;
-    return fallback('faq', answer);
-  }
+  const question = messages.at(-1).content;
+  const faqAnswer = faq.find(([pattern]) => pattern.test(question))?.[1];
+  if (faqAnswer) return fallback('faq', faqAnswer);
+
+  const flag = env?.HELP_UPSTREAM_ENABLED;
+  const hasBindings = Boolean(env?.DEEPSEEK_API_KEY && env?.HELP_DB);
+  // 兼容未设置开关的现有部署；显式设置时仍只接受字符串 1。
+  if (flag === undefined ? !hasBindings : flag !== '1') return fallback('faq', faqFallback);
   const fail=failWith(env,host);
-  if(!env?.DEEPSEEK_API_KEY || !env?.HELP_DB) return fail('unconfigured');
+  if (!hasBindings) return fail('unconfigured');
   const reserve=(new TextEncoder().encode(SYSTEM_PROMPT+messages.map(item=>item.content).join('')).byteLength+64*messages.length)*PRICE_MISS_MICRO+MAX_TOKENS*PRICE_OUT_MICRO;
   const beijing=new Date(deps.now()+8*3600000).toISOString();
   const day=beijing.slice(0,10), minute=beijing.slice(0,16);

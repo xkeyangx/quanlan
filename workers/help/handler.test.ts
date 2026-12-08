@@ -14,7 +14,8 @@ class D1 {
  batch(statements:any[]){const result=this.queue.then(async()=>{this.sql.exec('BEGIN');try{const rows=[];for(const s of statements){this.writes++;rows.push(await s.all());}this.sql.exec('COMMIT');return rows;}catch(e){this.sql.exec('ROLLBACK');throw e;}});this.queue=result.catch(()=>{});return result;}
  amount(){return this.sql.prepare('SELECT * FROM help_spend ORDER BY day').all() as {day:string,micro:number}[];}
 }
-function req(body:any={v:1,q:'怎么开始练习？'},init:RequestInit={},url='https://www.yanghat.cn/api/help'){return new Request(url,{method:'POST',body:JSON.stringify(body),...init,headers:{Origin:new URL(url).origin,'Content-Type':'application/json',...init.headers}});}
+const openQuestion = '为什么有些题目长得不一样？';
+function req(body:any={v:1,q:openQuestion},init:RequestInit={},url='https://www.yanghat.cn/api/help'){return new Request(url,{method:'POST',body:JSON.stringify(body),...init,headers:{Origin:new URL(url).origin,'Content-Type':'application/json',...init.headers}});}
 const now=()=>Date.parse('2026-10-29T12:00:00Z');
 const usage={prompt_tokens:100,prompt_cache_hit_tokens:50,prompt_cache_miss_tokens:50,completion_tokens:10};
 const upstreamEnabled={HELP_UPSTREAM_ENABLED:'1',DEEPSEEK_API_KEY:'fake'};
@@ -33,27 +34,56 @@ for(const body of [null,[],{}, {v:1,q:'a',extra:1},{v:2,q:'a'},{v:1,q:2},{v:1,q:
 test('JSON',()=>rejected(req(null,{body:'{'}),400));
 for(const host of ['www.yanghat.cn','yanghat.cn','yanghat-cn.pages.dev','abc.yanghat-cn.pages.dev','localhost','127.0.0.1'])test(host,async()=>assert.equal((await (await call(req(undefined,{},`http://${host}/api/help`))).json()).reason,'faq'));
 for(const origin of ['null',null])test('opaque '+origin,async()=>{const r=req(undefined,{headers:{Origin:origin??'null','Sec-Fetch-Site':'same-origin'}});if(origin===null)r.headers.delete('Origin');assert.equal((await call(r)).status,200);});
-test('默认使用本站问答，只有字符串 1 能启用上游', async () => {
+test('无开关且绑定齐全，未命中的问题使用上游', async () => {
+ const db = new D1();
+ let upstreamCalls = 0;
+ const response = await call(req(), {DEEPSEEK_API_KEY:'fake', HELP_DB:db}, async () => {
+  upstreamCalls++;
+  return upstream();
+ });
+ assert.deepEqual(await response.json(), {v:1,source:'ai',answer:'点击开始练习。'});
+ assert.equal(upstreamCalls, 1);
+ assert.ok(db.amount()[0].micro > 0);
+});
+
+test('绑定齐全时也优先按顺序返回本站问答，不占上游额度', async () => {
  const db = new D1();
  const m = metrics();
- let upstreamCalls = 0;
- for (const flag of [undefined, '', '0', 'true', ' 1 ', 1, true]) {
-  const env = {HELP_UPSTREAM_ENABLED: flag, DEEPSEEK_API_KEY: 'fake', HELP_DB: db, METRICS: m.METRICS};
-  const response = await call(req({v:1,q:'要注册吗？'}), env, async () => {
-   upstreamCalls++;
-   return upstream();
-  });
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), {v:1,source:'fallback',reason:'faq',answer:'不需要注册。选好年级和题型，就可以免费练习。'});
+ for (const flags of [{}, {HELP_UPSTREAM_ENABLED:'1'}]) {
+  const env = {...flags, DEEPSEEK_API_KEY:'fake', HELP_DB:db, METRICS:m.METRICS};
+  for (const [q, expected] of [
+   ['会记录我的电话吗？需要付费吗？', '不收集个人信息，练习记录只保存在本机；客服提问发送前会自动隐去疑似姓名电话等，请勿填写。'],
+   ['付费后会保留记录吗？', '充值暂未开放，免费练习不需要付费。'],
+   ['换设备需要注册吗？', '练习记录留在当前浏览器。要换设备或清理浏览器，先到「学情」点「导出备份」。'],
+   ['免费练习怎么开始？', '不需要注册。选好年级和题型，就可以免费练习。'],
+   ['怎么开始？', '在首页点「开始今天的练习」，再选年级和题型。这里适合小学一至六年级的孩子。'],
+  ]) {
+   const response = await call(req({v:1,q}), env);
+   assert.equal(response.status, 200);
+   assert.deepEqual(await response.json(), {v:1,source:'fallback',reason:'faq',answer:expected}, q);
+  }
  }
- assert.equal(upstreamCalls, 0);
+ assert.equal(db.writes, 0);
+ assert.deepEqual(m.points, []);
+});
+
+test('显式关闭、无效开关或绑定缺失时，未命中给出本站帮助入口', async () => {
+ const db = new D1();
+ const m = metrics();
+ const disabled = ['', '0', 'true', ' 1 ', 1, true].map(flag => ({
+  HELP_UPSTREAM_ENABLED:flag, DEEPSEEK_API_KEY:'fake', HELP_DB:db,
+ }));
+ for (const env of [{}, {HELP_DB:db}, {DEEPSEEK_API_KEY:'fake'}, ...disabled]) {
+  const response = await call(req(), {...env, METRICS:m.METRICS});
+  assert.deepEqual(await response.json(), {v:1,source:'fallback',reason:'faq',answer:'你可以到首页看常见问题，也可以发邮件到 hello@yanghat.cn 寻求帮助。'});
+ }
  assert.equal(db.writes, 0);
  assert.deepEqual(m.points, []);
 });
 for(const env of [{HELP_UPSTREAM_ENABLED:'1'},{...upstreamEnabled},{HELP_UPSTREAM_ENABLED:'1',HELP_DB:new D1()}])test('unconfigured',async()=>{assert.equal((await (await call(req(),env)).json()).reason,'unconfigured');if('HELP_DB'in env)assert.equal(env.HELP_DB?.writes,0);});
 test('DB failure closed',async()=>assert.equal((await (await call(req(),{...upstreamEnabled,HELP_DB:{batch(){throw Error();},prepare(){return {bind(){return this;}};}}})).json()).reason,'unconfigured'));
-test('normal sanitized single round and actual spend',async()=>{const db=new D1();const q='邮箱abc@example.cn 手机13812345678';const response=await call(req({v:1,q}),{...upstreamEnabled,HELP_DB:db},async(url:string,init:RequestInit)=>{assert.equal(url,'https://api.deepseek.com/chat/completions');assert.equal((init.headers as any).Authorization,'Bearer fake');const b=JSON.parse(init.body as string);assert.deepEqual(b,{model:'deepseek-flash',messages:[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:'邮箱[邮箱] 手机[电话]'}],thinking:{type:'disabled'},max_tokens:300,temperature:0.3,stream:false});return upstream();});assert.equal(response.status,200);assert.match(response.headers.get('content-type')! ,/application\/json; charset=utf-8/);const body=await response.text();assert.equal(JSON.parse(body).source,'ai');assert.ok(!body.includes(q));assert.equal(db.amount()[0].micro,182);});
-const reservation=(q='怎么开始练习？')=>(new TextEncoder().encode(SYSTEM_PROMPT+q).length+64)*2+2400;
+test('normal sanitized single round and actual spend',async()=>{const db=new D1();const q='邮箱abc@example.cn';const response=await call(req({v:1,q}),{...upstreamEnabled,HELP_DB:db},async(url:string,init:RequestInit)=>{assert.equal(url,'https://api.deepseek.com/chat/completions');assert.equal((init.headers as any).Authorization,'Bearer fake');const b=JSON.parse(init.body as string);assert.deepEqual(b,{model:'deepseek-flash',messages:[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:'邮箱[邮箱]'}],thinking:{type:'disabled'},max_tokens:300,temperature:0.3,stream:false});return upstream();});assert.equal(response.status,200);assert.match(response.headers.get('content-type')! ,/application\/json; charset=utf-8/);const body=await response.text();assert.equal(JSON.parse(body).source,'ai');assert.ok(!body.includes(q));assert.equal(db.amount()[0].micro,182);});
+const reservation=(q=openQuestion)=>(new TextEncoder().encode(SYSTEM_PROMPT+q).length+64)*2+2400;
 async function seed(db:D1,micro:number){db.sql.exec('CREATE TABLE help_spend(day TEXT PRIMARY KEY,micro INTEGER NOT NULL)');db.sql.prepare('INSERT INTO help_spend VALUES (?,?)').run('2026-10-29',micro);}
 test('cap',async()=>{const db=new D1();await seed(db,DAILY_CAP_MICRO-reservation()+1);assert.equal((await (await call(req(),{...upstreamEnabled,HELP_DB:db})).json()).reason,'cap');});
 test('concurrent atomic reserve',async()=>{const db=new D1();await seed(db,DAILY_CAP_MICRO-reservation());let count=0;let finish:any;const wait=new Promise<Response>(resolve=>finish=resolve);const fetcher=async()=>{count++;return wait;};const one=call(req(),{...upstreamEnabled,HELP_DB:db},fetcher);const two=call(req(),{...upstreamEnabled,HELP_DB:db},fetcher);await new Promise(r=>setTimeout(r,10));finish(upstream());const values=await Promise.all([one,two]);assert.equal(count,1);const bodies=await Promise.all(values.map((r:Response)=>r.json()));assert.deepEqual(bodies.map((x:any)=>x.source).sort(),['ai','fallback']);assert.equal(bodies.find((x:any)=>x.source==='fallback').reason,'cap');});
@@ -108,7 +138,7 @@ test('daily refusal still consumes minute slot',async()=>{
 });
 
 test('预留额使用固定输入输出价格',async()=>{
- const db=new D1(), q='怎么开始练习？';let reserved:number|undefined;
+ const db=new D1(), q=openQuestion;let reserved:number|undefined;
  await call(req({v:1,q}),{...upstreamEnabled,HELP_DB:db},async()=>{
   reserved=db.amount()[0].micro;
   throw Error('mock network failure');
@@ -135,8 +165,10 @@ test('隐私问题不答成导出备份，付费问题说明充值未开放', as
 });
 test('本站问答按最后一条问题回答，未知问题给出帮助入口', async () => {
  const history = [message('user','要注册吗？'), message('assistant','不需要注册。')];
- const backup = await call(req(v2([...history, message('user','换设备前怎么办？')])));
+ const db = new D1();
+ const backup = await call(req(v2([...history, message('user','换设备前怎么办？')])), {DEEPSEEK_API_KEY:'fake', HELP_DB:db});
  assert.match((await backup.json()).answer, /「学情」点「导出备份」/);
+ assert.equal(db.writes, 0);
  const unknown = await call(req(v2([...history, message('user','外面几点天黑？abc@example.cn')])));
  assert.deepEqual(await unknown.json(), {v:1,source:'fallback',reason:'faq',answer:'你可以到首页看常见问题，也可以发邮件到 hello@yanghat.cn 寻求帮助。'});
 });

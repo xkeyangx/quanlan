@@ -30,7 +30,7 @@ try {
  if(!ready)throw Error('Local Pages dev failed to start'+(startError?.code?': '+startError.code:''));
  console.log('PASS help Pages dev ready with local D1');
  if(real){
-  const started=Date.now();const r=await fetch(base+'/api/help',request({v:1,q:process.env.HELP_REAL_Q||'怎么备份练习记录？'}));const result=await r.json();
+  const started=Date.now();const r=await fetch(base+'/api/help',request({v:1,q:process.env.HELP_REAL_Q||'为什么有些题目长得不一样？'}));const result=await r.json();
   console.log(safe(JSON.stringify({status:r.status,source:result.source,reason:result.reason,answer:String(result.answer??''),elapsedMs:Date.now()-started})));
   // `wrangler d1 execute --local` needs a config file naming the DB, so read the local D1 SQLite file directly.
   const {DatabaseSync}=await import('node:sqlite');const {readdir}=await import('node:fs/promises');
