@@ -29,6 +29,12 @@
 - 视频备份在云盘全览数学主文件夹（与 V5–V8 交接说明 Doc 同一文件夹），丢了从云盘取。
 - 进 Git 的是视频清单 `src/lib/lesson/videos.ts`、播放逻辑与版本文件。
 
+## 两份构建清单（不要混用）
+
+- **提交的干净清单 `site/build-manifest.json`**：由 `scripts/build-manifest.mjs` 在 `npm run release` 结束时生成，**不含视频**（源码统计走 `git ls-files` 且视频已进 `.gitignore`；产物统计排除 `app/videos/` 下的 mp4/jpg）。供 CI 核对「构建可复现」：CI 在无视频环境重建，清单必须与提交的一致，否则失败。
+- **生产完整清单 `site/production-manifest.json`**：由部署脚本 `deploy_yanghat_cn.py` 在收集生产包文件时生成，**含视频**（全部文件哈希、视频文件列表、总文件数与视频数、包摘要）。只放本地（已进 `.gitignore`），**绝不提交**。供部署前核对「生产包完整」：确认 4 条视频（mp4 + 封面 jpg）都在包里、哈希与云盘备份一致，再决定是否 `--deploy`。
+- 部署前核对顺序：先看提交的干净清单（CI 已绿说明构建可复现），再看生产完整清单（确认视频在包里），两者都对才部署。
+
 ## 函数打包成单文件 `_worker.js`
 
 - Pages Functions（`site/functions/`：`/e` 与 `/api/help`）不能走 `functions/` 目录部署。

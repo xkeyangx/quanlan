@@ -38,7 +38,9 @@ test('练习界面文字色对比度 ≥ 4.5:1', () => {
   for (const bg of ['ffffff', 'eaf1de']) assert.ok(contrast(muted, bg) >= 4.5, `muted-foreground 在 #${bg}`);
 });
 test('微闯关关闭按钮点击区域不小于 48×48', () => {
-  assert.match(css, /\.micro-game-close\{[^}]*min-width:48px;min-height:48px/);
+  // 微闯关样式随课堂块懒加载，规则在 classroom.css（不在首屏 styles.css）。
+  const classroomCss = readFileSync(new URL('../src/components/lesson/classroom.css', import.meta.url), 'utf8');
+  assert.match(classroomCss, /\.micro-game-close\{[^}]*min-width:48px;min-height:48px/);
 });
 test('文件选择有可见焦点样式；安装提示关闭按钮不小于 44×44', () => {
   assert.match(css, /\.import-file:focus-within\{outline:3px solid/);

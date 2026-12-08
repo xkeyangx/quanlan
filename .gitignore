@@ -20,3 +20,11 @@ reports/**/*.png
 private-key*
 # Local Pages development state (never deploy or commit).
 .wrangler/
+
+# 讲解视频不进 Git：云盘有备份，部署时随生产包直传。
+# 清单脚本（scripts/build-manifest.mjs）统计源码与产物时都排除视频，
+# 提交的清单是干净构建（不含视频），CI 无视频重建的清单与之一致。
+public/videos/
+site/www.yanghat.cn/app/videos/
+# 生产完整清单（deploy_yanghat_cn.py 生成，含视频），只放本地核对，绝不提交。
+site/production-manifest.json

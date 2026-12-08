@@ -1,0 +1,25 @@
+/* 课堂独占样式：只被懒加载的课堂块使用（classroom.tsx / micro-games.tsx），
+   随 classroom-* 懒加载 CSS 块按需加载，不进首屏包。
+   由 src/styles.css 移入，首屏体积预算见 scripts/bundle-budget.json。 */
+.topic-practice-btn{min-height:44px;margin-top:8px;padding:0 14px;border:1px solid #d3dfc6;border-radius:10px;background:#fff;font-size:13px;color:#456e40}
+.topic-practice-btn:disabled{opacity:.45;cursor:default}
+.micro-game-entry{margin-left:8px}
+.topic-practice-btn svg{vertical-align:-2px;margin-right:4px}
+/* 讲解视频：竖屏 9:16，窄幅居中，手机可全屏 */
+.lesson-video{margin-top:16px;padding:16px;border:1px solid #dce5d1;border-radius:16px;background:#fff}
+.lesson-video-player{display:block;width:100%;max-width:360px;aspect-ratio:9/16;margin:12px auto 0;border-radius:12px;background:#000}
+.lesson-video-offline{margin:12px 0 0;font-size:14px;color:#c8553d}
+.micro-game{margin-top:16px;padding:16px;border:1px solid #dce5d1;border-radius:16px;background:#fff}
+.micro-game-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.micro-game-head strong{font-size:16px;color:#24402a}
+.micro-game-close{display:inline-flex;align-items:center;justify-content:center;min-width:48px;min-height:48px;border:1px solid #d3dfc6;border-radius:10px;background:#fff;color:#456e40}
+.micro-game-note{margin:8px 0 0;font-size:14px;color:#2d4729;line-height:1.7}
+.micro-game-done{margin:10px 0 0;font-size:16px;font-weight:650;color:#2d5a2a}
+.micro-game-bar{height:8px;margin-top:10px;border-radius:999px;background:#e5eed9;overflow:hidden}
+.micro-game-bar>i{display:block;height:100%;background:#7ba05b}
+.micro-game-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.micro-game-actions .topic-practice-btn{margin-top:0}
+.micro-game .stage{margin-top:8px}
+.diag-check{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;font-size:13px;color:#2d4729}
+.diag-check .topic-practice-btn{margin-top:0}
+.diag-check-ok{margin:8px 0 0;font-size:13px;color:#2d5a2a}

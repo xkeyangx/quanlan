@@ -22,10 +22,14 @@ export function sourceFiles(root) {
   return [...new Set(out.split('\0').filter(Boolean))].filter((file) => existsSync(path.join(root, file)) && statSync(path.join(root, file)).isFile());
 }
 
-/** 产物文件：上传目录下的全部普通文件（wrangler 会上传的就是这些）。 */
+/** 产物文件：上传目录下的全部普通文件（wrangler 会上传的就是这些）。
+ * 讲解视频不计入提交的清单：视频不进 Git，构建产物里的 app/videos/
+ *（mp4/jpg）只随生产包直传。提交的清单是干净构建（不含视频），
+ * CI 在无视频环境重建的清单与之一致；生产包的完整性另用生产完整清单核对。 */
+const VIDEO_EXT = /\.(mp4|jpg|jpeg|png|webp)$/i;
 export function outputFiles(root) {
   const files = [];
-  const walk = (dir) => { for (const entry of readdirSync(path.join(root, dir), { withFileTypes: true })) { const rel = `${dir}/${entry.name}`; if (entry.isDirectory()) walk(rel); else if (entry.isFile()) files.push(rel); } };
+  const walk = (dir) => { for (const entry of readdirSync(path.join(root, dir), { withFileTypes: true })) { const rel = `${dir}/${entry.name}`; if (entry.isDirectory()) walk(rel); else if (entry.isFile() && !(rel.startsWith(`${OUTPUT_DIR}/app/videos/`) && VIDEO_EXT.test(rel))) files.push(rel); } };
   walk(OUTPUT_DIR);
   return files;
 }
