@@ -229,3 +229,41 @@ test('fallback metric env tag follows host; success and rejections write nothing
 test('metrics binding failure never breaks fallback',async()=>{
  for(const METRICS of [{},{writeDataPoint(){throw Error('ae down');}},null]){const r=await call(req(),{...upstreamEnabled,METRICS});assert.equal(r.status,200);assert.equal((await r.json()).reason,'unconfigured');}
 });
+
+test('temporary upstream headers use only a real status and a safe fixed hint', async () => {
+ const question = '合成测试用户原话';
+ const fakeSecret = 'synthetic-secret-for-header-test';
+ const providerText = `provider echo ${question} ${fakeSecret} private@example.invalid`;
+ const cases = [
+  ...[401,402,429].map(status=>({fetcher:async()=>new Response(providerText,{status}),status:String(status),hint:'Upstream returned a non-2xx response.'})),
+  {fetcher:async()=>{throw Error(providerText);},status:'no-response',hint:'Upstream network request failed.'},
+  {fetcher:async()=>new Response(providerText,{status:200}),status:'200',hint:'Upstream response was unreadable or invalid.'},
+  {fetcher:async()=>Response.json({choices:[{message:{content:' ',reasoning_content:providerText}}]}),status:'200',hint:'Upstream returned no usable answer.'},
+  {fetcher:async(_:unknown,init:RequestInit)=>new Promise<Response>((_,reject)=>init.signal!.addEventListener('abort',()=>reject(Error(providerText)))),status:'no-response',hint:'Upstream request timed out.'},
+ ];
+ for(const {fetcher,status,hint} of cases){
+  const response=await call(req({v:1,q:question}),{DEEPSEEK_API_KEY:fakeSecret,HELP_DB:new D1()},fetcher,{timeoutMs:15});
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).reason,'upstream');
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  assert.equal(response.headers.get('x-help-upstream'),status);
+  assert.equal(response.headers.get('x-help-upstream-hint'),hint);
+  assert.ok(hint.length<=100);
+  assert.equal(response.headers.has('access-control-expose-headers'),false);
+  const lines=JSON.stringify([...response.headers]);
+  for(const value of [question,fakeSecret,'private@example.invalid',providerText])assert.ok(!lines.includes(value));
+ }
+});
+
+test('no debugging headers for success, matched FAQ, or missing upstream bindings', async () => {
+ const responses = [
+  await call(req(),{DEEPSEEK_API_KEY:'fake',HELP_DB:new D1()},async()=>upstream()),
+  await call(req({v:1,q:'怎么开始？'}),{DEEPSEEK_API_KEY:'fake',HELP_DB:new D1()}),
+  await call(req(),{HELP_DB:new D1()}),
+ ];
+ assert.equal((await responses[0].json()).source,'ai');
+ for(const response of responses){
+  assert.equal(response.headers.has('x-help-upstream'),false);
+  assert.equal(response.headers.has('x-help-upstream-hint'),false);
+ }
+});

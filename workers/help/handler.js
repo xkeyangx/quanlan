@@ -114,11 +114,23 @@ export async function handleHelp(request, env, deps = {fetch:(input,init)=>fetch
     if(!results[1]?.results?.length) return fail('cap');
   } catch {return fail('unconfigured');}
   const settle=async(delta)=>{try{await db.prepare('UPDATE help_spend SET micro = MIN(?3, MAX(0, micro + ?2)) WHERE day = ?1').bind(day,delta,DAILY_CAP_MICRO).run();}catch{}};
+  const upstreamFailure = (status, hint) => {
+    const response = fail('upstream');
+    response.headers.set('x-help-upstream', status === null ? 'no-response' : String(status));
+    // Never use provider bodies, exceptions, or user input in a public header.
+    response.headers.set('x-help-upstream-hint', hint.slice(0,100));
+    return response;
+  };
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),deps.timeoutMs ?? 15000);
+  let upstreamStatus = null;
   try {
     const response=await deps.fetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{Authorization:`Bearer ${env.DEEPSEEK_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({model:MODEL,messages:[{role:'system',content:SYSTEM_PROMPT},...messages],thinking:{type:'disabled'},max_tokens:MAX_TOKENS,temperature:0.3,stream:false}),signal:controller.signal});
-    if(!response.ok){await settle(-reserve);return fail('upstream');}
+    upstreamStatus = response.status || null;
+    if (!response.ok) {
+      await settle(-reserve);
+      return upstreamFailure(upstreamStatus, 'Upstream returned a non-2xx response.');
+    }
     const result=await response.json();
     const u=result.usage;
     if(u && Number.isFinite(u.prompt_tokens) && Number.isFinite(u.completion_tokens) && u.prompt_tokens>=0 && u.completion_tokens>=0) {
@@ -127,6 +139,10 @@ export async function handleHelp(request, env, deps = {fetch:(input,init)=>fetch
       await settle(actual-reserve);
     }
     const answer=sanitize(result.choices?.[0]?.message?.content);
-    return answer ? json({source:'ai',answer}) : fail('upstream');
-  }catch{return fail('upstream');}finally{clearTimeout(timer);}
+    return answer ? json({source:'ai',answer}) : upstreamFailure(upstreamStatus, 'Upstream returned no usable answer.');
+  } catch {
+    const hint = controller.signal.aborted ? 'Upstream request timed out.'
+      : upstreamStatus === null ? 'Upstream network request failed.' : 'Upstream response was unreadable or invalid.';
+    return upstreamFailure(upstreamStatus, hint);
+  } finally {clearTimeout(timer);}
 }
