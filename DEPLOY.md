@@ -29,6 +29,13 @@
 - 视频备份在云盘全览数学主文件夹（与 V5–V8 交接说明 Doc 同一文件夹），丢了从云盘取。
 - 进 Git 的是视频清单 `src/lib/lesson/videos.ts`、播放逻辑与版本文件。
 
+| 公开播放文件 | SHA-256 |
+| --- | --- |
+| `v5-manshijinyi.mp4` | `c7f829dee3241d5e3601ccbede6e95432817959c1fb8f83fd8fe0f1121919e98` |
+| `v6-fenshizhitiao-v2.mp4` | `0f89dc1ed293aa4a275bf44f6017529902c0b8476a467f9b891ff07443ecdf7e` |
+| `v7-jingguoshijian.mp4` | `9c6146ed78e2ecbd58aa214db624500d6884d1d702bd492c6b25f32bea4c1928` |
+| `v8-jinweijiashushushi.mp4` | `fdac423ecf1aaaf45b966dfa3c886958c7b47b1e8f2995a38f1dcb70eb55208a` |
+
 ## 两份构建清单（不要混用）
 
 - **提交的干净清单 `site/build-manifest.json`**：由 `scripts/build-manifest.mjs` 在 `npm run release` 结束时生成，**不含视频**（源码统计走 `git ls-files` 且视频已进 `.gitignore`；产物统计排除 `app/videos/` 下的 mp4/jpg）。供 CI 核对「构建可复现」：CI 在无视频环境重建，清单必须与提交的一致，否则失败。
