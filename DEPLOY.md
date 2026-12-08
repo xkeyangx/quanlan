@@ -23,17 +23,25 @@
 - 部署会弹审批卡，等杨哥点卡；**卡超时不要擅自重跑**。
 - 部署完逐条复核：首页、`/app/`、4 条 `/app/videos/` 都返回 200；「看讲解」能播；页面版本号是当前版本。
 
-## 视频文件不进 Git
+## 公开讲解视频
 
-- 讲解视频（`public/videos/*.mp4` 与封面）**不提交进 Git**，只随 Cloudflare 部署走。
-- 视频备份在云盘全览数学主文件夹（与 V5–V8 交接说明 Doc 同一文件夹），丢了从云盘取。
-- 进 Git 的是视频清单 `src/lib/lesson/videos.ts`、播放逻辑与版本文件。
+播放路径为 `/app/videos/<文件名>`，对应 `src/lib/lesson/videos.ts`。视频和同名 `.jpg` 封面放在 `public/videos/`，构建后随站点包交付。这两个目录的媒体文件由 Git 忽略。
 
-## 两份构建清单（不要混用）
+| 文件名 | SHA-256 |
+| --- | --- |
+| `v5-manshijinyi.mp4` | `c7f829dee3241d5e3601ccbede6e95432817959c1fb8f83fd8fe0f1121919e98` |
+| `v6-fenshizhitiao-v2.mp4` | `0f89dc1ed293aa4a275bf44f6017529902c0b8476a467f9b891ff07443ecdf7e` |
+| `v7-jingguoshijian.mp4` | `9c6146ed78e2ecbd58aa214db624500d6884d1d702bd492c6b25f32bea4c1928` |
+| `v8-jinweijiashushushi.mp4` | `fdac423ecf1aaaf45b966dfa3c886958c7b47b1e8f2995a38f1dcb70eb55208a` |
 
-- **提交的干净清单 `site/build-manifest.json`**：由 `scripts/build-manifest.mjs` 在 `npm run release` 结束时生成，**不含视频**（源码统计走 `git ls-files` 且视频已进 `.gitignore`；产物统计排除 `app/videos/` 下的 mp4/jpg）。供 CI 核对「构建可复现」：CI 在无视频环境重建，清单必须与提交的一致，否则失败。
-- **生产完整清单 `site/production-manifest.json`**：由部署脚本 `deploy_yanghat_cn.py` 在收集生产包文件时生成，**含视频**（全部文件哈希、视频文件列表、总文件数与视频数、包摘要）。只放本地（已进 `.gitignore`），**绝不提交**。供部署前核对「生产包完整」：确认 4 条视频（mp4 + 封面 jpg）都在包里、哈希与云盘备份一致，再决定是否 `--deploy`。
-- 部署前核对顺序：先看提交的干净清单（CI 已绿说明构建可复现），再看生产完整清单（确认视频在包里），两者都对才部署。
+## 构建清单
+
+- **仓库清单 `site/build-manifest.json`** 由 `npm run release` 在无媒体的干净 checkout 生成。它记录源码及构建产物的摘要，并排除单独交付的视频和封面。CI 连续构建两次并核对 `site/`。
+- **生产完整清单** 核对最终上传目录中的每个普通文件，包括视频、封面、特殊文件和已打包的 Worker。准备好上传目录之后，在隔离工作树中可用下列只读命令生成逐文件 SHA-256 清单。把清单写在上传目录之外，并只在本地留存。传输阶段仍使用部署脚本自己的分包清单和哈希。
+
+```sh
+node scripts/build-manifest.mjs --production /path/to/final-upload > site/production-manifest.json
+```
 
 ## 函数打包成单文件 `_worker.js`
 

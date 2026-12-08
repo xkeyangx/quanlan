@@ -20,3 +20,17 @@ test('统计包含入口和预加载块', () => {
   const site = initialAssets();
   assert.ok(site.files.js.length > 0 && site.files.js.every((f) => f.startsWith('assets/')));
 });
+
+
+test('讲解视频样式随课堂加载并保留在离线单文件', () => {
+  const root = 'site/www.yanghat.cn/app';
+  const { files } = initialAssets(root);
+  const selector = /\.lesson-video-player\b/;
+  for (const name of files.css) assert.doesNotMatch(readFileSync(root + '/' + name, 'utf8'), selector);
+  const sw = readFileSync(root + '/sw.js', 'utf8');
+  const classroom = sw.match(/"\.\/(assets\/classroom-[\w-]+\.css)"/)?.[1];
+  assert.ok(classroom, 'SW 预缓存清单里有课堂样式');
+  assert.match(readFileSync(root + '/' + classroom, 'utf8'), selector);
+  const offline = readFileSync(root + '/offline.html', 'utf8');
+  assert.ok([...offline.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].some((match) => selector.test(match[1])));
+});

@@ -1,10 +1,11 @@
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {mkdtemp, mkdir,writeFile,readFile,rm,chmod,copyFile} from 'node:fs/promises';
+import {mkdtemp, mkdir,writeFile,readFile,rm,chmod,copyFile,cp,symlink} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {checkSite} from './deploy-site.mjs';
-import {writeManifest} from './build-manifest.mjs';
+import {buildManifest,buildProductionManifest,writeManifest} from './build-manifest.mjs';
 const root=await mkdtemp(path.join(os.tmpdir(),'deploy-guard-'));
 const put=async(name,text)=>{const file=path.join(root,'site',name);await mkdir(path.dirname(file),{recursive:true});await writeFile(file,text);};
 try{
@@ -38,7 +39,36 @@ try{
  await mkdir(path.join(root,'scripts'));for(const f of ['deploy-site.mjs','build-manifest.mjs'])await copyFile('scripts/'+f,path.join(root,'scripts',f));
  await mkdir(path.join(root,'src'));await writeFile(path.join(root,'src/a.ts'),'export const a=1;\n');
  const commit=(msg)=>{execFileSync('git',['add','-A'],{cwd:root});execFileSync('git',['-c','user.name=fixture','-c','user.email=fixture@example.invalid','commit','-qm',msg],{cwd:root});};
+ await copyFile('.gitignore',path.join(root,'.gitignore'));
  execFileSync('git',['init','-q'],{cwd:root});writeManifest(root);commit('fixture');
+ const clean=buildManifest(root);
+ const video='app/videos/fixture.mp4',poster='app/videos/fixture.jpg';
+ const mediaRoot=path.join(root,'public/videos');
+ await mkdir(mediaRoot,{recursive:true});
+ for(const [file,bytes] of [[video,'synthetic video'],[poster,'synthetic poster']]){
+  await writeFile(path.join(mediaRoot,path.basename(file)),bytes);
+  await put('www.yanghat.cn/'+file,bytes);
+ }
+ assert.deepEqual(buildManifest(root),clean,'媒体不影响 CI 的干净清单');
+ assert.equal(execFileSync('git',['status','--porcelain'],{cwd:root,encoding:'utf8'}),'','源媒体和构建媒体均被忽略');
+ const upload=path.join(root,'upload');
+ await cp(path.join(root,'site/www.yanghat.cn'),upload,{recursive:true});
+ await writeFile(path.join(upload,'_worker.js'),'synthetic worker');
+ const production=buildProductionManifest(upload);
+ assert.equal(production.fileCount,clean.files.output+3);
+ for(const [file,bytes] of [[video,'synthetic video'],[poster,'synthetic poster'],['_worker.js','synthetic worker']]){
+  assert.deepEqual(production.files.find((entry)=>entry.path===file),{path:file,bytes:Buffer.byteLength(bytes),sha256:createHash('sha256').update(bytes).digest('hex')});
+ }
+ for(const special of ['_headers','_redirects','_routes.json'])assert.ok(production.files.some((entry)=>entry.path===special),special);
+ const manifestCommand=spawnSync(process.execPath,[path.join(root,'scripts/build-manifest.mjs'),'--production',upload],{encoding:'utf8'});
+ assert.equal(manifestCommand.status,0,manifestCommand.stderr);
+ assert.deepEqual(JSON.parse(manifestCommand.stdout),production);
+ await writeFile(path.join(upload,video),'synthetic changed video');
+ assert.notEqual(buildProductionManifest(upload).outputDigest,production.outputDigest);
+ await symlink('index.html',path.join(upload,'unexpected-link'));
+ assert.throws(()=>buildProductionManifest(upload),/非常规文件/);
+ await rm(upload,{recursive:true});
+ console.log('PASS 干净清单忽略媒体；完整清单记录媒体、特殊文件和 Worker，校验哈希并拒绝非常规文件');
  const fake=path.join(root,'wrangler'),record=path.join(root,'record.json');
  await writeFile(fake,`#!${process.execPath}\nconst fs=require('node:fs');if('DEEPSEEK_API_KEY' in process.env)process.exit(9);fs.writeFileSync(${JSON.stringify(record)},JSON.stringify({argv:process.argv.slice(2),cwd:process.cwd()}));\n`);await chmod(fake,0o755);
  const run=(args=[])=>spawnSync(process.execPath,[path.join(root,'scripts/deploy-site.mjs'),...args],{env:{...process.env,WRANGLER:fake,DEEPSEEK_API_KEY:'fake-for-test',DEPLOY_ALLOW_DIRTY:'0'},encoding:'utf8'});

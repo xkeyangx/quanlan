@@ -10,11 +10,20 @@ export const SOURCE_PATHS = ['src', 'workers', 'scripts', 'public', 'site/functi
 export const OUTPUT_DIR = 'site/www.yanghat.cn';
 export const MANIFEST = 'site/build-manifest.json';
 
-const digest = (root, files) => {
+function fileEntries(root, files) {
+  return [...files].sort().map((file) => {
+    const data = readFileSync(path.join(root, file));
+    return { path: file, bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') };
+  });
+}
+
+function digestEntries(entries) {
   const hash = createHash('sha256');
-  for (const file of [...files].sort()) hash.update(file + '\0' + createHash('sha256').update(readFileSync(path.join(root, file))).digest('hex') + '\n');
+  for (const file of entries) hash.update(file.path + '\0' + file.sha256 + '\n');
   return hash.digest('hex');
-};
+}
+
+const digest = (root, files) => digestEntries(fileEntries(root, files));
 
 /** 源码文件：git 已跟踪 + 未忽略的新文件（工作区内容，删除的不算）。 */
 export function sourceFiles(root) {
@@ -22,16 +31,33 @@ export function sourceFiles(root) {
   return [...new Set(out.split('\0').filter(Boolean))].filter((file) => existsSync(path.join(root, file)) && statSync(path.join(root, file)).isFile());
 }
 
-/** 产物文件：上传目录下的全部普通文件（wrangler 会上传的就是这些）。
- * 讲解视频不计入提交的清单：视频不进 Git，构建产物里的 app/videos/
- *（mp4/jpg）只随生产包直传。提交的清单是干净构建（不含视频），
- * CI 在无视频环境重建的清单与之一致；生产包的完整性另用生产完整清单核对。 */
+function regularFiles(root, strict = false) {
+  const files = [];
+  function walk(dir) {
+    for (const entry of readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      const file = dir ? dir + '/' + entry.name : entry.name;
+      if (entry.isDirectory()) walk(file);
+      else if (entry.isFile()) files.push(file);
+      else if (strict) throw Error('上传目录含有非常规文件：' + file);
+    }
+  }
+  walk('');
+  return files;
+}
+
+/** CI 的干净清单排除单独交付的讲解视频和封面，保留其余产物。 */
 const VIDEO_EXT = /\.(mp4|jpg|jpeg|png|webp)$/i;
 export function outputFiles(root) {
-  const files = [];
-  const walk = (dir) => { for (const entry of readdirSync(path.join(root, dir), { withFileTypes: true })) { const rel = `${dir}/${entry.name}`; if (entry.isDirectory()) walk(rel); else if (entry.isFile() && !(rel.startsWith(`${OUTPUT_DIR}/app/videos/`) && VIDEO_EXT.test(rel))) files.push(rel); } };
-  walk(OUTPUT_DIR);
-  return files;
+  return regularFiles(path.join(root, OUTPUT_DIR))
+    .filter((file) => !(file.startsWith('app/videos/') && VIDEO_EXT.test(file)))
+    .map((file) => OUTPUT_DIR + '/' + file);
+}
+
+/** 只读地清点最终上传目录，保留视频、封面、特殊文件和已打包 Worker。 */
+export function buildProductionManifest(uploadDirectory) {
+  const files = fileEntries(uploadDirectory, regularFiles(uploadDirectory, true));
+  if (!files.length) throw Error('上传目录为空');
+  return { version: 1, fileCount: files.length, outputDigest: digestEntries(files), files };
 }
 
 export function publicSwitches(root) {
@@ -61,4 +87,15 @@ export function verifyManifest(root) {
   if (saved.outputDigest !== now.outputDigest) throw Error('发布目录在 release 之后被改过（产物摘要不符），请重新 release 并提交产物');
   if (JSON.stringify(saved.switches) !== JSON.stringify(now.switches)) throw Error('公开开关与构建清单不一致，请重新 release');
   return now;
+}
+
+
+if (import.meta.main) {
+  const [, , option, uploadDirectory, ...extra] = process.argv;
+  if (option !== '--production' || !uploadDirectory || extra.length) {
+    console.error('用法：node scripts/build-manifest.mjs --production <最终上传目录>');
+    process.exitCode = 1;
+  } else {
+    console.log(JSON.stringify(buildProductionManifest(path.resolve(uploadDirectory)), null, 2));
+  }
 }
