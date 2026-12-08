@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFile,readdir} from 'node:fs/promises';
 // @ts-ignore JS module
-import {handleHelp, DAILY_CAP_MICRO, PRICE_MISS_MICRO, PRICE_OUT_MICRO, MAX_TOKENS, MODEL} from './handler.js';
+import {handleHelp, FALLBACK_TEXT, DAILY_CAP_MICRO, PRICE_MISS_MICRO, PRICE_OUT_MICRO, MAX_TOKENS, MODEL} from './handler.js';
 import {MODEL as AI_MODEL} from '../ai/upstream.ts';
 // @ts-ignore JS module
 import {SYSTEM_PROMPT} from './prompt.js';
@@ -230,28 +230,31 @@ test('metrics binding failure never breaks fallback',async()=>{
  for(const METRICS of [{},{writeDataPoint(){throw Error('ae down');}},null]){const r=await call(req(),{...upstreamEnabled,METRICS});assert.equal(r.status,200);assert.equal((await r.json()).reason,'unconfigured');}
 });
 
-test('temporary upstream headers use only a real status and a safe fixed hint', async () => {
+test('upstream failures return the standard fallback without diagnostic headers', async () => {
  const question = '合成测试用户原话';
  const fakeSecret = 'synthetic-secret-for-header-test';
  const providerText = `provider echo ${question} ${fakeSecret} private@example.invalid`;
- const cases = [
-  ...[401,402,429].map(status=>({fetcher:async()=>new Response(providerText,{status}),status:String(status),hint:'Upstream returned a non-2xx response.'})),
-  {fetcher:async()=>{throw Error(providerText);},status:'no-response',hint:'Upstream network request failed.'},
-  {fetcher:async()=>new Response(providerText,{status:200}),status:'200',hint:'Upstream response was unreadable or invalid.'},
-  {fetcher:async()=>Response.json({choices:[{message:{content:' ',reasoning_content:providerText}}]}),status:'200',hint:'Upstream returned no usable answer.'},
-  {fetcher:async(_:unknown,init:RequestInit)=>new Promise<Response>((_,reject)=>init.signal!.addEventListener('abort',()=>reject(Error(providerText)))),status:'no-response',hint:'Upstream request timed out.'},
+ const fetchers = [
+  ...[401,402,429].map(status=>async()=>new Response(providerText,{status})),
+  async()=>{throw Error(providerText);},
+  async()=>new Response(providerText,{status:200}),
+  async()=>Response.json({choices:[{message:{content:' ',reasoning_content:providerText}}]}),
+  async(_:unknown,init:RequestInit)=>new Promise<Response>((_,reject)=>init.signal!.addEventListener('abort',()=>reject(Error(providerText)))),
  ];
- for(const {fetcher,status,hint} of cases){
+ for (const fetcher of fetchers) {
   const response=await call(req({v:1,q:question}),{DEEPSEEK_API_KEY:fakeSecret,HELP_DB:new D1()},fetcher,{timeoutMs:15});
   assert.equal(response.status,200);
-  assert.equal((await response.json()).reason,'upstream');
+  const body=await response.text();
+  assert.deepEqual(JSON.parse(body),{v:1,source:'fallback',reason:'upstream',answer:FALLBACK_TEXT});
   assert.equal(response.headers.get('cache-control'),'no-store');
-  assert.equal(response.headers.get('x-help-upstream'),status);
-  assert.equal(response.headers.get('x-help-upstream-hint'),hint);
-  assert.ok(hint.length<=100);
+  assert.equal(response.headers.has('x-help-upstream'),false);
+  assert.equal(response.headers.has('x-help-upstream-hint'),false);
   assert.equal(response.headers.has('access-control-expose-headers'),false);
   const lines=JSON.stringify([...response.headers]);
-  for(const value of [question,fakeSecret,'private@example.invalid',providerText])assert.ok(!lines.includes(value));
+  for (const value of [question,fakeSecret,'private@example.invalid',providerText]) {
+   assert.ok(!lines.includes(value));
+   assert.ok(!body.includes(value));
+  }
  }
 });
 
