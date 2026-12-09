@@ -3,21 +3,202 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { createMathStore } from "./math.ts";
-import { exportBackup, SAVE_KEY } from "../lib/math/save.ts";
+import { emptyPersist, exportBackup, SAVE_KEY } from "../lib/math/save.ts";
 import { readPracticeBackup } from "../lib/math/practice-backup.ts";
-import { checkPin } from "../lib/math/wishes.ts";
+import { addWish, checkPin } from "../lib/math/wishes.ts";
 
 let useMath: ReturnType<typeof createMathStore>;
 let storage: Map<string, string>;
+let failWrite: boolean;
 beforeEach(() => {
   storage = new Map();
+  failWrite = false;
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
     getItem: (key: string) => storage.get(key) ?? null,
-    setItem: (key: string, value: string) => storage.set(key, value),
+    setItem: (key: string, value: string) => {
+      if (failWrite && key === SAVE_KEY) throw new DOMException("quota", "QuotaExceededError");
+      storage.set(key, value);
+    },
+    removeItem: (key: string) => storage.delete(key),
   } });
   useMath = createMathStore();
 });
 const state = () => useMath.getState();
+
+function openArchive() {
+  const tab = createMathStore();
+  tab.getState().hydrate();
+  return tab;
+}
+
+function seedWish() {
+  const save = emptyPersist();
+  save.wishes = addWish({ ...save.wishes, balance: 6, weeklyLimit: 2 }, "一起读书", 3);
+  storage.set(SAVE_KEY, JSON.stringify(save));
+  return save.wishes.wishes[0]!.id;
+}
+
+describe("愿望券存档", () => {
+  it("另一页提交申请后，旧页申请返回失败并保留原余额、券和修订", async () => {
+    const wishId = seedWish();
+    state().hydrate();
+    const writer = openArchive();
+    const original = state();
+    assert.equal(await writer.getState().requestWish(wishId), null);
+    const committed = new Map(storage);
+
+    assert.equal(state().archiveStale, false);
+    assert.match(await state().requestWish(wishId) ?? "", /请刷新后继续/);
+    assert.equal(state().wishes, original.wishes);
+    assert.equal(state().revision, original.revision);
+    assert.deepEqual(storage, committed);
+  });
+
+  it("两个旧页确认都返回失败，包括还没收到存储通知的页面", async () => {
+    const wishId = seedWish();
+    state().hydrate();
+    assert.equal(await state().requestWish(wishId), null);
+    const pendingId = state().wishes.pending[0]!.id;
+    const notified = openArchive();
+    const unnotified = openArchive();
+    assert.equal(await state().confirmWish(pendingId), null);
+    const committed = new Map(storage);
+
+    await notified.getState().checkArchive();
+    assert.equal(notified.getState().archiveStale, true);
+    assert.equal(unnotified.getState().archiveStale, false);
+    for (const oldTab of [notified, unnotified]) {
+      const oldWishes = oldTab.getState().wishes;
+      assert.match(await oldTab.getState().confirmWish(pendingId) ?? "", /请刷新后继续/);
+      assert.equal(oldTab.getState().wishes, oldWishes);
+    }
+    assert.deepEqual(storage, committed);
+    const reopened = openArchive().getState();
+    assert.equal(reopened.wishes.balance, 3);
+    assert.equal(reopened.wishes.redeemedThisWeek, 1);
+    assert.equal(reopened.wishes.pending.length, 0);
+  });
+
+  it("申请和确认写入失败时保留原余额、券、周计数和修订，重试可以成功", async () => {
+    const wishId = seedWish();
+    state().hydrate();
+    const beforeRequest = new Map(storage);
+    const original = state();
+    failWrite = true;
+    assert.match(await state().requestWish(wishId) ?? "", /申请失败.*未能保存/);
+    assert.equal(state().wishes, original.wishes);
+    assert.equal(state().revision, original.revision);
+    assert.deepEqual(storage, beforeRequest);
+
+    failWrite = false;
+    assert.equal(await state().requestWish(wishId), null);
+    const beforeConfirm = new Map(storage);
+    const frozen = state();
+    const pendingId = frozen.wishes.pending[0]!.id;
+    failWrite = true;
+    assert.match(await state().confirmWish(pendingId) ?? "", /确认失败.*未能保存/);
+    assert.equal(state().wishes, frozen.wishes);
+    assert.equal(state().wishes.balance, 3);
+    assert.equal(state().revision, frozen.revision);
+    assert.deepEqual(storage, beforeConfirm);
+
+    failWrite = false;
+    assert.equal(await state().confirmWish(pendingId), null);
+    assert.equal(state().wishes.redeemedThisWeek, 1);
+    assert.equal(state().wishes.balance, 3);
+  });
+
+  it("另一页已处理的券在两个旧页都无法退回，包括还没收到存储通知的页面", async () => {
+    const wishId = seedWish();
+    state().hydrate();
+    assert.equal(await state().requestWish(wishId), null);
+    const pendingId = state().wishes.pending[0]!.id;
+    const notified = openArchive();
+    const unnotified = openArchive();
+    assert.equal(await state().confirmWish(pendingId), null);
+    const committed = new Map(storage);
+
+    await notified.getState().checkArchive();
+    assert.equal(notified.getState().archiveStale, true);
+    assert.equal(unnotified.getState().archiveStale, false);
+    for (const oldTab of [notified, unnotified]) {
+      const original = oldTab.getState();
+      assert.equal(original.wishes.pending[0]?.id, pendingId);
+      assert.match(await original.declineWish(pendingId, "下次再去") ?? "", /请刷新后继续/);
+      assert.equal(oldTab.getState().wishes, original.wishes);
+      assert.equal(oldTab.getState().revision, original.revision);
+      assert.deepEqual(storage, committed);
+    }
+  });
+
+  it("退回写入失败时保留原余额、券、修订和存储，重试成功后退回余额", async () => {
+    const wishId = seedWish();
+    state().hydrate();
+    assert.equal(await state().requestWish(wishId), null);
+    const frozen = state();
+    const pendingId = frozen.wishes.pending[0]!.id;
+    const beforeDecline = new Map(storage);
+    failWrite = true;
+    assert.match(await state().declineWish(pendingId, "下次再去") ?? "", /退回失败.*未能保存/);
+    assert.equal(state().wishes, frozen.wishes);
+    assert.equal(state().wishes.balance, 3);
+    assert.equal(state().wishes.pending[0]?.id, pendingId);
+    assert.equal(state().revision, frozen.revision);
+    assert.deepEqual(storage, beforeDecline);
+
+    failWrite = false;
+    assert.equal(await state().declineWish(pendingId, "下次再去"), null);
+    assert.equal(state().wishes.balance, 6);
+    assert.equal(state().wishes.pending.length, 0);
+    assert.equal(state().wishes.parentNote, "下次再去");
+    assert.equal(state().revision, frozen.revision + 1);
+    const reopened = openArchive().getState();
+    assert.deepEqual(reopened.wishes, state().wishes);
+    assert.equal(reopened.revision, state().revision);
+  });
+
+  it("双击申请和确认都排队使用同一档案锁，各自只提交一次", async (t) => {
+    const wishId = seedWish();
+    state().hydrate();
+    const windowBefore = Object.getOwnPropertyDescriptor(globalThis, "window");
+    t.after(() => {
+      if (windowBefore) Object.defineProperty(globalThis, "window", windowBefore);
+      else Reflect.deleteProperty(globalThis, "window");
+    });
+    let release!: () => void;
+    let queue = new Promise<void>((resolve) => { release = resolve; });
+    const keys: string[] = [];
+    Object.defineProperty(globalThis, "window", { configurable: true, value: {
+      navigator: { locks: { request(key: string, callback: () => unknown) {
+        keys.push(key);
+        const result = queue.then(callback);
+        queue = result.then(() => {});
+        return result;
+      } } },
+    } });
+
+    const beforeRequest = new Map(storage);
+    const requests = [state().requestWish(wishId), state().requestWish(wishId)];
+    assert.equal(state().wishes.balance, 6);
+    assert.deepEqual(storage, beforeRequest);
+    release();
+    assert.deepEqual(await Promise.all(requests), [null, "这个愿望已申请，正在等家长确认。"]);
+    assert.equal(state().wishes.balance, 3);
+    assert.equal(state().wishes.pending.length, 1);
+    assert.equal(state().revision, 1);
+
+    const pendingId = state().wishes.pending[0]!.id;
+    const confirmations = [state().confirmWish(pendingId), state().confirmWish(pendingId)];
+    assert.equal(state().wishes.pending.length, 1);
+    assert.deepEqual(await Promise.all(confirmations), [null, "找不到这张待确认的券。"]);
+    assert.deepEqual(keys, [SAVE_KEY, SAVE_KEY, SAVE_KEY, SAVE_KEY]);
+    assert.equal(state().revision, 2);
+    assert.equal(state().wishes.balance, 3);
+    assert.equal(state().wishes.redeemedThisWeek, 1);
+    assert.equal(state().wishes.pending.length, 0);
+    assert.deepEqual(JSON.parse(storage.get(SAVE_KEY)!).wishes, state().wishes);
+  });
+});
 function answer(ok = true) {
   const s = state().session!;
   state().submit(ok ? s.questions[s.index].answer : "错误答案");
@@ -67,47 +248,47 @@ describe("愿望券（store 集成）", () => {
     assert.equal(state().wishes.balance, 1);
   });
 
-  it("申请、兑现、拒绝走 store：冻结、扣灯、退回都对", () => {
+  it("申请、兑现走 store：冻结后确认不再扣灯", async () => {
     lightByPractice(); // 余额 1
     state().addWish("一起去公园玩", 5);
     state().addWish("多看一集动画", 3);
     const cheap = state().wishes.wishes[1]!;
-    assert.equal(state().requestWish(cheap.id), "还差 2 盏灯，点亮小灯笼再来。");
+    assert.equal(await state().requestWish(cheap.id), "还差 2 盏灯，点亮小灯笼再来。");
     assert.equal(state().wishes.pending.length, 0);
     // 再攒两天，每天点亮 +1
     lightOn(1);
     assert.equal(state().wishes.balance, 2);
     lightOn(2);
     assert.equal(state().wishes.balance, 3);
-    assert.equal(state().requestWish(cheap.id), null);
+    assert.equal(await state().requestWish(cheap.id), null);
     assert.equal(state().wishes.balance, 0);
     assert.equal(state().wishes.pending.length, 1);
-    assert.equal(state().confirmWish(state().wishes.pending[0]!.id), null);
+    assert.equal(await state().confirmWish(state().wishes.pending[0]!.id), null);
     assert.equal(state().wishes.balance, 0);
     assert.equal(state().wishes.pending.length, 0);
   });
 
-  it("拒绝退回冻结余额，家长留的话孩子能看到", () => {
+  it("拒绝退回冻结余额，家长留的话孩子能看到", async () => {
     lightByPractice();
     state().addWish("多看一集动画", 3);
     const wish = state().wishes.wishes[0]!;
     lightOn(1);
     lightOn(2);
     assert.equal(state().wishes.balance, 3);
-    assert.equal(state().requestWish(wish.id), null);
+    assert.equal(await state().requestWish(wish.id), null);
     assert.equal(state().wishes.balance, 0);
-    state().declineWish(state().wishes.pending[0]!.id, "这周末就去");
+    assert.equal(await state().declineWish(state().wishes.pending[0]!.id, "这周末就去"), null);
     assert.equal(state().wishes.balance, 3);
     assert.equal(state().wishes.pending.length, 0);
     assert.equal(state().wishes.parentNote, "这周末就去");
   });
 
-  it("每周次数、暂停、改价、清空走 store", () => {
+  it("每周次数、暂停、改价、清空走 store", async () => {
     lightByPractice();
     state().addWish("多看一集动画", 3);
     const wish = state().wishes.wishes[0]!;
     state().setPausedWishes(true);
-    assert.match(state().requestWish(wish.id) ?? "", /暂停/);
+    assert.match(await state().requestWish(wish.id) ?? "", /暂停/);
     state().setPausedWishes(false);
     // 余额 1 不够：改价到 3 也不行，验证改价本身生效
     state().setWishPrice(wish.id, 5);
@@ -117,7 +298,7 @@ describe("愿望券（store 集成）", () => {
     // 清空退回冻结余额：先攒够再申请再清空
     lightOn(1);
     lightOn(2);
-    assert.equal(state().requestWish(wish.id), null);
+    assert.equal(await state().requestWish(wish.id), null);
     assert.equal(state().wishes.balance, 0);
     state().clearWishes();
     assert.equal(state().wishes.balance, 3);

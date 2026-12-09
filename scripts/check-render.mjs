@@ -19,6 +19,12 @@ try {
     return html;
   };
   render('练习年级');
+  const { addWish, requestWish } = await server.ssrLoadModule('/src/lib/math/wishes.ts');
+  const emptyWishes = useMath.getState().wishes;
+  const wishes = addWish({ ...emptyWishes, balance: 6 }, '一起读书', 3);
+  useMath.setState({ wishes: requestWish(wishes, wishes.wishes[0].id, '2026-12-07') });
+  assert.match(render('待家长确认'), /<button\b[^>]*\bdisabled=""[^>]*>待家长确认<\/button>/);
+  useMath.setState({ wishes: emptyWishes });
   useMath.getState().go('map'); render('题库与闯关');
   useMath.getState().go('review'); render('还没有错题');
   useMath.setState({ skillStats: { add: { seen: 4, correct: 3, sumMs: 1000, firstSeen: 3, firstCorrect: 2, retrySeen: 1, retryCorrect: 1 } } });

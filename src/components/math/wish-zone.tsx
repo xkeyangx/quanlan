@@ -1,6 +1,6 @@
 // 郑州全览文化传媒有限公司 保留所有权利（All Rights Reserved）
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
@@ -21,11 +21,18 @@ export function WishCard() {
   const wishes = useMath((s) => s.wishes);
   const requestWish = useMath((s) => s.requestWish);
   const [notice, setNotice] = useState<string | null>(null);
+  const applying = useRef(new Set<string>());
   const redeemed = weeklyRedeemed(wishes, todayStamp());
   const limitReached = redeemed >= wishes.weeklyLimit;
-  const apply = (wishId: string) => {
-    const error = requestWish(wishId);
-    setNotice(error ?? "已经告诉爸爸妈妈啦，等他们确认。");
+  const apply = async (wishId: string) => {
+    if (applying.current.has(wishId)) return;
+    applying.current.add(wishId);
+    try {
+      const error = await requestWish(wishId);
+      setNotice(error ?? "已经告诉爸爸妈妈啦，等他们确认。");
+    } finally {
+      applying.current.delete(wishId);
+    }
   };
   return <section className="surface-card wish-card" aria-labelledby="wish-title">
     <h2 id="wish-title">愿望</h2>
@@ -36,10 +43,13 @@ export function WishCard() {
       <span><strong>{p.text}</strong><small>{p.price} 盏灯 · 已经告诉爸爸妈妈啦，等他们确认</small></span>
     </li>)}</ul> : null}
     {wishes.wishes.length ? <ul className="wish-list">{wishes.wishes.map((w) => {
-      const short = wishes.balance < w.price;
+      const pending = wishes.pending.some((p) => p.wishId === w.id);
+      const short = !pending && wishes.balance < w.price;
       return <li key={w.id} className="wish-row">
         <span><strong>{w.text}</strong><small>{w.price} 盏灯{short ? ` · 还差 ${w.price - wishes.balance} 盏` : ""}</small></span>
-        <Button size="sm" disabled={wishes.paused || limitReached} onClick={() => apply(w.id)}>换这个</Button>
+        <Button size="sm" disabled={pending || wishes.paused || limitReached} onClick={() => apply(w.id)}>
+          {pending ? "待家长确认" : "换这个"}
+        </Button>
       </li>;
     })}</ul> : <p className="muted-copy">爸爸妈妈还没写愿望。点亮小灯笼攒够灯，就可以换愿望啦。</p>}
     {limitReached && wishes.wishes.length ? <p className="muted-copy">这周已经换过 {redeemed} 次啦，下周再来。</p> : null}
@@ -157,8 +167,13 @@ function ParentPanel({ onClose }: { onClose: () => void }) {
 
     <h3>等确认的愿望</h3>
     {wishes.pending.length ? <ul className="wish-list">{wishes.pending.map((p) => <PendingRow key={p.id} pending={p}
-      onConfirm={() => { const error = confirmWish(p.id); setPanelNotice(error ?? "已确认兑现。"); }}
-      onDecline={(note) => { declineWish(p.id, note); setPanelNotice("已退回，灯还给孩子了。"); }} />)}</ul>
+      onConfirm={async () => { const error = await confirmWish(p.id); setPanelNotice(error ?? "已确认兑现。"); }}
+      onDecline={async (note) => {
+        setPanelNotice(null);
+        const error = await declineWish(p.id, note);
+        setPanelNotice(error ?? "已退回，灯还给孩子了。");
+        return error;
+      }} />)}</ul>
       : <p className="muted-copy">现在没有等确认的愿望。</p>}
     {panelNotice ? <p className="wish-notice" role="status">{panelNotice}</p> : null}
 
@@ -228,21 +243,44 @@ function ParentPanel({ onClose }: { onClose: () => void }) {
 
 function PendingRow({ pending, onConfirm, onDecline }: {
   pending: { id: string; text: string; price: number; requestedAt: number };
-  onConfirm: () => void;
-  onDecline: (note: string) => void;
+  onConfirm: () => Promise<void>;
+  onDecline: (note: string) => Promise<string | null>;
 }) {
   const [note, setNote] = useState("");
   const [declining, setDeclining] = useState(false);
+  const [savingDecline, setSavingDecline] = useState(false);
+  const confirming = useRef(false);
+  const declineInProgress = useRef(false);
+  const confirm = async () => {
+    if (confirming.current) return;
+    confirming.current = true;
+    try { await onConfirm(); }
+    finally { confirming.current = false; }
+  };
+  const decline = async () => {
+    if (declineInProgress.current) return;
+    declineInProgress.current = true;
+    setSavingDecline(true);
+    try {
+      if (await onDecline(note) === null) {
+        setDeclining(false);
+        setNote("");
+      }
+    } finally {
+      declineInProgress.current = false;
+      setSavingDecline(false);
+    }
+  };
   return <li className="wish-row wish-pending-row">
     <span><strong>{pending.text}</strong><small>{pending.price} 盏灯 · {new Date(pending.requestedAt).toLocaleDateString("zh-CN")}申请</small></span>
     <span className="wish-actions">
-      <Button size="sm" onClick={onConfirm}>已兑现</Button>
-      <Button size="sm" variant="outline" onClick={() => setDeclining((v) => !v)}>这次先不</Button>
+      <Button size="sm" onClick={confirm}>已兑现</Button>
+      <Button size="sm" variant="outline" disabled={savingDecline} onClick={() => setDeclining((v) => !v)}>这次先不</Button>
     </span>
     {declining ? <span className="wish-decline">
       <input aria-label="留给孩子的一句话" maxLength={PARENT_NOTE_MAX} value={note} placeholder="留一句话给孩子（可以不写）"
         onChange={(e) => setNote(e.target.value)} />
-      <Button size="sm" variant="outline" onClick={() => { onDecline(note); setDeclining(false); setNote(""); }}>退回</Button>
+      <Button size="sm" variant="outline" disabled={savingDecline} onClick={decline}>退回</Button>
     </span> : null}
   </li>;
 }
