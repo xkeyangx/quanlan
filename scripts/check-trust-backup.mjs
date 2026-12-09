@@ -117,6 +117,15 @@ try {
     await oldPage.goto(base + '/?practice=1');
     const oldApp = oldPage.frameLocator('#practice-frame');
     await oldApp.locator('#grade').waitFor();
+    const pageC = await context.newPage();
+    await pageC.goto(base + '/?practice=1');
+    const appC = pageC.frameLocator('#practice-frame');
+    await appC.locator('#grade').waitFor();
+    const gradeReady = Date.now() + 10000;
+    while (await appC.locator('#grade').inputValue() !== '1') {
+      if (Date.now() > gradeReady) throw new Error('C 页没有在恢复前装入旧存档');
+      await pageC.waitForTimeout(50);
+    }
     frame = page.frames().find(f => f.url().includes('/app/'));
     const input = app.getByLabel('选择备份文件');
     await input.setInputFiles(file);
@@ -151,6 +160,15 @@ try {
     });
     await oldPage.close();
     assert.deepEqual(await read(), after, '旧页面隐藏并关闭后保留新代际');
+    await appC.locator('#grade').selectOption('6');
+    const frameC = pageC.frames().find(f => f.url().includes('/app/'));
+    await frameC.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await appC.getByText('另一个页面更新了学习记录，请刷新后继续', { exact: true }).waitFor();
+    assert.deepEqual(await read(), after, '旧标签页 C 改年级并切后台后不能覆盖已恢复的存档');
+    await pageC.close();
     const { classLog, activity, review } = parsed.extras;
     const oldPayload = { app: 'kaiqiao', format: 1, exportedAt: '2026-10-29T00:00:00.000Z', data: parsed.data, extras: { classLog, activity, review } };
     await input.setInputFiles({ name: '旧格式备份.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(oldPayload)) });
@@ -198,7 +216,7 @@ try {
     assert.deepEqual(external, []); assert.deepEqual(dialogs, []);
     assertSameOriginMetrics(events, base);
     assert.ok(events.some(event => JSON.parse(event.body).event === 'backup_export_click'), '导出备份点击应发往同源 /e，载荷仍只有 v/event/grade/count');
-    console.log(`PASS ${width}: V2 导出与恢复、两处取消、本机愿望/口令/余额/订单、旧标签页隐藏关闭、旧格式兼容与回滚、非法文件提示、反馈入口`);
+    console.log(`PASS ${width}: V2 导出与恢复、两处取消、本机愿望/口令/余额/订单、旧标签页隐藏关闭、第三页 C 不能覆盖恢复结果、旧格式兼容与回滚、非法文件提示、反馈入口`);
     await context.close();
   }
 } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)); }

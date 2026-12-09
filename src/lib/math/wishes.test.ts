@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import {
   addWish, clearWishes, confirmWish, creditLantern, declineWish, emptyWishes,
   makeAdultQuestion, requestWish, setPaused, setPin, checkPin, setWeeklyLimit,
-  setWishPrice, validWishes, weeklyRedeemed, WISH_PRICES,
+  setWishPrice, validWishes, weeklyRedeemed, WISH_MAX, WISH_PRICES,
 } from "./wishes.ts";
 import { emptyPersist, parseSave, salvageSave } from "./save.ts";
 
@@ -106,8 +106,31 @@ describe("申请、兑现、拒绝", () => {
     assert.throws(() => requestWish(s, s.wishes[0]!.id, MON), /还差 2 盏灯/);
     const after = requestWish(s, s.wishes[1]!.id, MON);
     assert.equal(after.balance, 0);
-    assert.throws(() => requestWish(after, after.wishes[1]!.id, MON), /还差 3 盏灯/);
+    assert.throws(() => requestWish(after, after.wishes[0]!.id, MON), /还差 5 盏灯/);
     assert.equal(after.pending.length, 1);
+  });
+  it("同一愿望已有待确认券时不能再次冻结余额", () => {
+    const base = { ...setWeeklyLimit(rich(), 2), balance: 6 };
+    const wishId = base.wishes[1]!.id;
+    const pending = requestWish(base, wishId, MON);
+    assert.throws(() => requestWish(pending, wishId, MON), /正在等家长确认/);
+    assert.equal(pending.balance, 3);
+    assert.equal(pending.pending.length, 1);
+    const confirmed = confirmWish(pending, pending.pending[0]!.id, MON);
+    assert.equal(requestWish(confirmed, wishId, MON).pending.length, 1);
+  });
+  it("旧档中重复待确认券仍可逐张处理，券满时不能超出存档上限", () => {
+    const base = { ...rich(), balance: 30 };
+    const pending = requestWish(base, base.wishes[1]!.id, MON);
+    const ticket = pending.pending[0]!;
+    const legacy = validWishes({
+      ...pending,
+      pending: Array.from({ length: WISH_MAX }, (_, i) => ({ ...ticket, id: `legacy-${i}` })),
+    })!;
+    assert.throws(() => requestWish(legacy, base.wishes[0]!.id, MON), /待确认券已满/);
+    const declined = declineWish(legacy, "legacy-0");
+    assert.equal(declined.balance, legacy.balance + ticket.price);
+    assert.equal(requestWish(declined, base.wishes[0]!.id, MON).pending.length, WISH_MAX);
   });
   it("兑现扣灯：申请时已冻结，确认后余额不再变，本周次数 +1", () => {
     const base = rich();
@@ -154,20 +177,15 @@ describe("每周次数与暂停", () => {
     assert.equal(s.pending.length, 1);
   });
   it("每周上限可改：改成 2 后一周能兑现两次；改小后第二张确认会被拦住", () => {
-    let s = setWeeklyLimit(rich(), 2);
-    s = creditLantern(s);
-    s = creditLantern(s);
-    s = requestWish(s, s.wishes[1]!.id, MON);
+    const base = { ...setWeeklyLimit(rich(), 2), balance: 8 };
+    let s = requestWish(base, base.wishes[0]!.id, MON);
     s = requestWish(s, s.wishes[1]!.id, MON);
     s = confirmWish(s, s.pending[0]!.id, MON);
     assert.equal(weeklyRedeemed(s, MON), 1);
     s = confirmWish(s, s.pending[0]!.id, MON);
     assert.equal(weeklyRedeemed(s, MON), 2);
     // 已申请两张、确认了一张后把上限改回 1：第二张确认时已到上限
-    let t = setWeeklyLimit(rich(), 2);
-    t = creditLantern(t);
-    t = creditLantern(t);
-    t = requestWish(t, t.wishes[1]!.id, MON);
+    let t = requestWish(base, base.wishes[0]!.id, MON);
     t = requestWish(t, t.wishes[1]!.id, MON);
     t = confirmWish(t, t.pending[0]!.id, MON);
     t = setWeeklyLimit(t, 1);

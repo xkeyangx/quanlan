@@ -35,7 +35,7 @@ import {
   setWishPrice as setWishPriceState, validWishes,
 } from "../lib/math/wishes.ts";
 import { SAVE_KEY, SAVE_VERSION, UNREADABLE_KEY, emptyPersist, parseSave, salvageSave, type BackupExtras, type PersistShape } from "../lib/math/save.ts";
-import { ArchiveRollbackError, stageRecords, withArchiveLock, writeArchive } from "./archive-storage.ts";
+import { ArchiveConflictError, ArchiveRollbackError, stageRecords, withArchiveLock, writeArchive } from "./archive-storage.ts";
 
 type Session = {
   kind: PlayKind;
@@ -102,12 +102,12 @@ type MathState = PersistShape & {
   addWish: (text: string, price: number) => void;
   /** 愿望券：改价只对新申请生效。 */
   setWishPrice: (wishId: string, price: number) => void;
-  /** 愿望券：孩子申请一张。成功返回 null，失败返回原因（灯不够、暂停、本周已换过）。 */
-  requestWish: (wishId: string) => string | null;
-  /** 愿望券：家长点「已兑现」。成功返回 null，失败返回原因。 */
-  confirmWish: (pendingId: string) => string | null;
-  /** 愿望券：家长点「这次先不」，退回冻结余额，可留一句话给孩子。 */
-  declineWish: (pendingId: string, note?: string) => void;
+  /** 愿望券：孩子申请一张。存档成功返回 null，失败返回原因。 */
+  requestWish: (wishId: string) => Promise<string | null>;
+  /** 愿望券：家长点「已兑现」。存档成功返回 null，失败返回原因。 */
+  confirmWish: (pendingId: string) => Promise<string | null>;
+  /** 愿望券：退回冻结余额，可留言。存档成功返回 null，失败返回原因。 */
+  declineWish: (pendingId: string, note?: string) => Promise<string | null>;
   /** 愿望券：每周最多兑换次数（0–7，默认 1）。 */
   setWeeklyLimit: (limit: number) => void;
   /** 愿望券：暂停全部，暂停期间孩子不能申请。 */
@@ -263,7 +263,7 @@ function answerRecords(ok: boolean, now: Date, demo?: DemoId): SideUpdate {
   };
 }
 
-type ArchiveActions = Pick<MathState, "hydrate" | "checkArchive" | "persist" | "restore" | "backupSnapshot">;
+type ArchiveActions = Pick<MathState, "hydrate" | "checkArchive" | "persist" | "restore" | "backupSnapshot" | "requestWish" | "confirmWish" | "declineWish">;
 const archiveActions: StateCreator<MathState, [], [], ArchiveActions> = (set, get) => {
   const snapshot = (state: PersistShape, review: ReviewData) => [
     JSON.stringify(slicePersist(state)), JSON.stringify(review.content), JSON.stringify(review.schedule),
@@ -303,9 +303,15 @@ const archiveActions: StateCreator<MathState, [], [], ArchiveActions> = (set, ge
     if (!current()) return false;
     if (!Number.isSafeInteger(revision) || !Number.isSafeInteger(archiveEpoch)) throw new Error("archive counter overflow");
     const main = JSON.stringify({ ...JSON.parse(data[0]), revision, archiveEpoch });
-    writeArchive(localStorage, new Map([
-      [SAVE_KEY, main], [REVIEW_CONTENT_KEY, data[1]], [REVIEW_SCHEDULE_KEY, data[2]], ...side,
-    ]));
+    try {
+      writeArchive(localStorage, new Map([
+        [SAVE_KEY, main], [REVIEW_CONTENT_KEY, data[1]], [REVIEW_SCHEDULE_KEY, data[2]], ...side,
+      ]), { key: SAVE_KEY, raw: diskSave });
+    } catch (error) {
+      if (!(error instanceof ArchiveConflictError)) throw error;
+      set({ archiveStale: true, storageBlocked: true, storageError: "另一个页面更新了学习记录，请刷新后继续" });
+      return false;
+    }
     diskSave = main;
     baselineReady = true;
     canSave = true;
@@ -313,8 +319,35 @@ const archiveActions: StateCreator<MathState, [], [], ArchiveActions> = (set, ge
     pending = [];
     return true;
   };
+  const saveWish = async (update: (wishes: MathState["wishes"]) => MathState["wishes"], action: string) => {
+    const message = `${action}失败，浏览器未能保存愿望券。请检查本机存储后再试。`;
+    const saveFailed = (error: unknown) => {
+      failed(message, error);
+      return get().storageError ?? message;
+    };
+    const unavailable = () => get().storageError ?? `${action}失败，请刷新后再试。`;
+    try {
+      return await withArchiveLock(SAVE_KEY, () => {
+        if (get().storageBlocked || !current()) return unavailable();
+        const state = get();
+        let wishes: MathState["wishes"];
+        try {
+          wishes = update(state.wishes);
+        } catch (error) {
+          return error instanceof Error ? error.message : `${action}失败，请重试。`;
+        }
+        const revision = state.revision + 1;
+        if (!commit(snapshot({ ...state, wishes }, state.reviewData), prepare(), revision, state.archiveEpoch)) return unavailable();
+        set({ wishes, revision, storageError: null });
+        return null;
+      }, saveFailed);
+    } catch (error) { return saveFailed(error); }
+  };
 
   return {
+    requestWish: (wishId) => saveWish((wishes) => requestWishState(wishes, wishId, todayStamp()), "申请"),
+    confirmWish: (pendingId) => saveWish((wishes) => confirmWishState(wishes, pendingId, todayStamp()), "确认"),
+    declineWish: (pendingId, note) => saveWish((wishes) => declineWishState(wishes, pendingId, note), "退回"),
     hydrate: () => {
       if (get().archiveStale) return;
       const cannotRead = () => { set({ storageError: "浏览器不允许读取本机存储（可能是隐私模式或禁用了网站数据）。当前练习不会保存。", storageBlocked: true, storageNotice: null }); };
@@ -471,26 +504,6 @@ export const createMathStore = () => create<MathState>((set, get, api) => ({
       set({ wishes: setWishPriceState(get().wishes, wishId, price) });
       get().persist();
     } catch { /* 无效输入不写入 */ }
-  },
-  requestWish: (wishId) => {
-    try {
-      set({ wishes: requestWishState(get().wishes, wishId, todayStamp()) });
-      get().persist();
-      return null;
-    } catch (error) { return error instanceof Error ? error.message : "现在还不能申请。"; }
-  },
-  confirmWish: (pendingId) => {
-    try {
-      set({ wishes: confirmWishState(get().wishes, pendingId, todayStamp()) });
-      get().persist();
-      return null;
-    } catch (error) { return error instanceof Error ? error.message : "现在还不能确认。"; }
-  },
-  declineWish: (pendingId, note = "") => {
-    try {
-      set({ wishes: declineWishState(get().wishes, pendingId, note) });
-      get().persist();
-    } catch { /* 找不到就不写入 */ }
   },
   setWeeklyLimit: (limit) => {
     try {

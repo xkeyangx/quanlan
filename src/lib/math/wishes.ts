@@ -156,12 +156,14 @@ export function setWishPrice(state: WishState, wishId: string, price: number): W
 
 /**
  * 孩子申请一张愿望：生成待确认券，同时冻结相应余额。
- * 暂停期间、灯不够、本周已兑现到上限时都不能申请，抛错说明原因，不写入。
+ * 同一愿望同时只保留一张待确认券。申请不符合条件时抛错，不写入。
  */
 export function requestWish(state: WishState, wishId: string, today: string): WishState {
+  if (state.pending.some((p) => p.wishId === wishId)) throw new Error("这个愿望已申请，正在等家长确认。");
   if (state.paused) throw new Error("家长按了暂停，这周先不换愿望。");
   const wish = state.wishes.find((w) => w.id === wishId);
   if (!wish) throw new Error("找不到这张愿望。");
+  if (state.pending.length >= WISH_MAX) throw new Error("待确认券已满，请等家长处理后再申请。");
   if (weeklyRedeemed(state, today) >= state.weeklyLimit) throw new Error("这周已经换过啦，下周再来。");
   if (state.balance < wish.price) throw new Error(`还差 ${wish.price - state.balance} 盏灯，点亮小灯笼再来。`);
   return {

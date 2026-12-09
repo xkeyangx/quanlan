@@ -3,6 +3,14 @@ type Writes = Map<string, string | null>;
 
 export class ArchiveRollbackError extends Error {}
 
+/** 写入前重读发现主档原文已经变了：本页的内存是旧的，不能覆盖。 */
+export class ArchiveConflictError extends Error {
+  constructor() {
+    super("另一个页面更新了学习记录");
+    this.name = "ArchiveConflictError";
+  }
+}
+
 /** 先在内存里准备侧账，连同损坏原文的副本一起提交。 */
 export function stageRecords(storage: StorageAccess, update: (staged: StorageAccess) => void): Writes {
   const writes: Writes = new Map();
@@ -19,8 +27,11 @@ export function stageRecords(storage: StorageAccess, update: (staged: StorageAcc
   return writes;
 }
 
-export function writeArchive(storage: StorageAccess, writes: Writes): void {
+export function writeArchive(storage: StorageAccess, writes: Writes, expected?: { key: string; raw: string | null }): void {
   const previous = [...writes].map(([key, value]) => ({ key, value, old: storage.getItem(key) }));
+  // 同一次同步调用里、真正改存储之前再读一次。没有 Web Locks、加锁被拒绝，
+  // 或 persist(sync=true) 不能等锁时，都靠这次比较挡住旧页覆盖。
+  if (expected && storage.getItem(expected.key) !== expected.raw) throw new ArchiveConflictError();
   const changed: typeof previous = [];
   const write = (key: string, value: string | null) => {
     if (value === null) storage.removeItem(key);
@@ -57,8 +68,11 @@ function lockDenied(error: unknown): boolean {
 }
 
 /**
- * 锁只用于互斥。sync 为 true 时（切后台、关闭页面、建立基线），读-比较-写必须在本次调用里完成：
- * 回调延后、拿不到锁或被中止（含 AbortError）时，仍执行同一段 action，不把中止当成保存失败。
+ * 锁只用于互斥。没有 navigator.locks，或加锁被拒绝时，仍执行同一段 action。
+ * 防旧页覆盖不靠锁本身：action 写入前会重读主档原文（见 writeArchive 的 expected），
+ * 和本页上次看到的文本不一致就放弃，不能把内存里的旧状态写回去。
+ * sync 为 true 时（切后台、关闭页面、建立基线）读-比较-写必须在本次调用里完成，不能等锁回调；
+ * 原文已经变了就放弃，不把「没拿到锁」当成可以覆盖新存档。
  */
 export function withArchiveLock<T>(key: string, action: () => T, failed: (error: unknown) => T, sync = false): T | Promise<T> {
   const locks = archiveLocks();
