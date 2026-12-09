@@ -166,8 +166,22 @@ function buildPractice(demo: DemoId, grade: Grade, level: number, rng: Rng, n = 
     case "clock": {
       if (lv === 1) return { ...base, kind: "fill", params: { q: 1 }, prompt: "1 时 = （　）分", answer: "60", steps: ["分针走一圈是 60 分，时针走一大格是 1 时。"], traps: { "100": "1 时 = 60 分。" } };
       const p = normalizeParams(demo, { h: rng.int(1, 12), m: rng.int(lv === 2 ? 0 : 1, 11) * 5 });
-      const r = clock(p);
       const ans = `${p.h}时${p.m}分`;
+      if (p.m === 0) {
+        const wrongHour = `${p.h % 12 + 1}时0分`;
+        const wrongMinute = `${p.h}时5分`;
+        return {
+          ...base, kind: "choice", params: { ...p, q: 2 },
+          prompt: `时针正好指着 ${p.h}，分针指着 12，是几时整？`,
+          answer: ans, choices: choices(ans, [wrongMinute, wrongHour], rng),
+          steps: ["分针指着 12，是 0 分。", `时针正好指着 ${p.h}，所以是 ${p.h} 时整。`],
+          traps: {
+            [wrongHour]: `整点看时针指着的数。时针正好指着 ${p.h}，是 ${p.h} 时整。`,
+            [wrongMinute]: "分针指着 12 时是 0 分，指着 1 才是 5 分。",
+          },
+        };
+      }
+      const r = clock(p);
       const wrongH = p.m >= 30 ? `${p.h % 12 + 1}时${p.m}分` : `${p.h}时${p.m / 5}分`;
       return { ...base, kind: "choice", params: { ...p, q: 2 }, prompt: `时针在 ${p.h} 和 ${p.h % 12 + 1} 之间，分针指着 ${r.minuteNumber === 0 ? 12 : r.minuteNumber}，是几时几分？`, answer: ans, choices: choices(ans, [wrongH, `${p.h}时${(p.m + 5) % 60}分`, `${p.h % 12 + 1}时${p.m}分`], rng), steps: [`时针过了 ${p.h}，是 ${p.h} 时多。`, `分针指着 ${r.minuteNumber === 0 ? 12 : r.minuteNumber}，是 ${p.m} 分。`], traps: { [wrongH]: "时针还没到下一个数，看它刚走过的数。分针一大格是 5 分。" } };
     }

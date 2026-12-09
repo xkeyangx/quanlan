@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEMO_LIST } from "./demos.ts";
+import { clock, DEMO_LIST } from "./demos.ts";
 import { initialQuiz, practiceFamily, reduceQuiz, type QuizState } from "./quiz-state.ts";
 import { verifyPractice } from "./practice.ts";
 
@@ -50,6 +50,44 @@ test("主动换题同时清除草稿/反馈，保留本次历史；切课才开�
   const changed = reduceQuiz(old, { type: "replace", source: { demo: "fraction-mul", grade: 6, nonce: 1 }, level: 2 });
   assert.equal(changed.question.demo, "fraction-mul");
   assert.deepEqual(changed.history, []);
+});
+
+const clockSource = { demo: "clock" as const, grade: 2 as const, nonce: 0 };
+
+for (const [seed, hour, nextHour, hourAngle] of [[198, 8, 9, 240], [37, 12, 1, 0]]) {
+  test(`认识时间标准档种子 ${seed}：${hour} 时整的钟面、选项和错答反馈一致`, () => {
+    const state = initialQuiz(clockSource, 2, seed);
+    const q = state.question;
+    const answer = `${hour}时0分`;
+    const wrongHour = `${nextHour}时0分`;
+    const wrongMinute = `${hour}时5分`;
+    assert.deepEqual(q.params, { h: hour, m: 0, q: 2 });
+    const face = clock(q.params);
+    assert.deepEqual([face.digital, face.hourAngle, face.minuteAngle], [`${hour}:00`, hourAngle, 0]);
+    assert.equal(q.prompt, `时针正好指着 ${hour}，分针指着 12，是几时整？`);
+    assert.deepEqual(q.steps, ["分针指着 12，是 0 分。", `时针正好指着 ${hour}，所以是 ${hour} 时整。`]);
+    assert.equal(q.answer, answer);
+    assert.deepEqual(q.choices?.slice().sort(), [answer, wrongHour, wrongMinute].sort());
+    assert.deepEqual(q.choices?.filter(choice => submit(state, choice).result?.ok), [answer]);
+    assert.equal(submit(state, wrongHour).result?.hint, `整点看时针指着的数。时针正好指着 ${hour}，是 ${hour} 时整。`);
+    assert.equal(submit(state, wrongMinute).result?.hint, "分针指着 12 时是 0 分，指着 1 才是 5 分。");
+    assert.deepEqual(verifyPractice(q), []);
+  });
+}
+
+test("认识时间标准档种子 49：8 时 45 分保留非整点题干、解析及错答提示", () => {
+  const state = initialQuiz(clockSource, 2, 49);
+  const q = state.question;
+  assert.deepEqual(q.params, { h: 8, m: 45, q: 2 });
+  const face = clock(q.params);
+  assert.deepEqual([face.digital, face.hourAngle, face.minuteAngle], ["8:45", 262.5, 270]);
+  assert.equal(q.prompt, "时针在 8 和 9 之间，分针指着 9，是几时几分？");
+  assert.deepEqual(q.steps, ["时针过了 8，是 8 时多。", "分针指着 9，是 45 分。"]);
+  assert.equal(q.answer, "8时45分");
+  assert.deepEqual(q.choices, ["8时50分", "9时45分", "8时45分"]);
+  assert.deepEqual(q.choices?.filter(choice => submit(state, choice).result?.ok), ["8时45分"]);
+  assert.equal(submit(state, "9时45分").result?.hint, "时针还没到下一个数，看它刚走过的数。分针一大格是 5 分。");
+  assert.deepEqual(verifyPractice(q), []);
 });
 
 test("同类再练保留原题难度和教学分支；36 个演示所有难度的有界生成仍有效", () => {
