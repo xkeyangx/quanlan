@@ -35,7 +35,7 @@ import {
   setWishPrice as setWishPriceState, validWishes,
 } from "../lib/math/wishes.ts";
 import { SAVE_KEY, SAVE_VERSION, UNREADABLE_KEY, emptyPersist, parseSave, salvageSave, type BackupExtras, type PersistShape } from "../lib/math/save.ts";
-import { ArchiveRollbackError, stageRecords, withArchiveLock, writeArchive } from "./archive-storage.ts";
+import { ArchiveConflictError, ArchiveRollbackError, stageRecords, withArchiveLock, writeArchive } from "./archive-storage.ts";
 
 type Session = {
   kind: PlayKind;
@@ -303,9 +303,15 @@ const archiveActions: StateCreator<MathState, [], [], ArchiveActions> = (set, ge
     if (!current()) return false;
     if (!Number.isSafeInteger(revision) || !Number.isSafeInteger(archiveEpoch)) throw new Error("archive counter overflow");
     const main = JSON.stringify({ ...JSON.parse(data[0]), revision, archiveEpoch });
-    writeArchive(localStorage, new Map([
-      [SAVE_KEY, main], [REVIEW_CONTENT_KEY, data[1]], [REVIEW_SCHEDULE_KEY, data[2]], ...side,
-    ]));
+    try {
+      writeArchive(localStorage, new Map([
+        [SAVE_KEY, main], [REVIEW_CONTENT_KEY, data[1]], [REVIEW_SCHEDULE_KEY, data[2]], ...side,
+      ]), { key: SAVE_KEY, raw: diskSave });
+    } catch (error) {
+      if (!(error instanceof ArchiveConflictError)) throw error;
+      set({ archiveStale: true, storageBlocked: true, storageError: "另一个页面更新了学习记录，请刷新后继续" });
+      return false;
+    }
     diskSave = main;
     baselineReady = true;
     canSave = true;

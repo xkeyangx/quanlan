@@ -198,6 +198,111 @@ describe("愿望券存档", () => {
     assert.equal(state().wishes.pending.length, 0);
     assert.deepEqual(JSON.parse(storage.get(SAVE_KEY)!).wishes, state().wishes);
   });
+
+  it("没有 Web Locks 时，旧页不能再次申请、确认或退回，同步保存也不覆盖新存档", async (t) => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
+    t.after(() => {
+      if (previous) Object.defineProperty(globalThis, "window", previous);
+      else Reflect.deleteProperty(globalThis, "window");
+    });
+    Object.defineProperty(globalThis, "window", { configurable: true, value: { navigator: {} } });
+    const wishId = seedWish();
+    state().hydrate();
+    const staleRequest = openArchive();
+    assert.equal(await state().requestWish(wishId), null);
+    const requested = storage.get(SAVE_KEY)!;
+    assert.match(await staleRequest.getState().requestWish(wishId) ?? "", /请刷新后继续/);
+    assert.equal(storage.get(SAVE_KEY), requested);
+    assert.equal(staleRequest.getState().wishes.balance, 6);
+    assert.equal(staleRequest.getState().wishes.pending.length, 0);
+
+    const holder = openArchive();
+    const staleConfirm = openArchive();
+    const quiet = openArchive();
+    const pendingId = holder.getState().wishes.pending[0]!.id;
+    assert.equal(await holder.getState().confirmWish(pendingId), null);
+    const confirmed = storage.get(SAVE_KEY)!;
+    assert.match(await staleConfirm.getState().confirmWish(pendingId) ?? "", /请刷新后继续/);
+    assert.equal(storage.get(SAVE_KEY), confirmed);
+    quiet.setState({ xp: 99 });
+    assert.equal(await quiet.getState().persist(undefined, true), false);
+    assert.equal(storage.get(SAVE_KEY), confirmed);
+    assert.notEqual(JSON.parse(confirmed).xp, 99);
+
+    const again = openArchive();
+    assert.equal(await again.getState().requestWish(wishId), null);
+    const decliner = openArchive();
+    const lateDecline = openArchive();
+    const declineId = decliner.getState().wishes.pending[0]!.id;
+    assert.equal(await decliner.getState().declineWish(declineId, "下次再去"), null);
+    const declined = storage.get(SAVE_KEY)!;
+    assert.match(await lateDecline.getState().declineWish(declineId, "再退一次") ?? "", /请刷新后继续/);
+    assert.equal(storage.get(SAVE_KEY), declined);
+    // 确认已扣掉第一张的 3 盏，第二张退回后应回到 3。再退一次会变成 6。
+    assert.equal(JSON.parse(declined).wishes.balance, 3);
+    assert.equal(JSON.parse(declined).wishes.pending.length, 0);
+    assert.equal(JSON.parse(declined).wishes.parentNote, "下次再去");
+  });
+
+  for (const lockError of ["NotSupportedError", "SecurityError", "AbortError"]) {
+    it(`加锁请求被 ${lockError} 拒绝时，并行申请只冻结一次，旧页同步保存不覆盖`, async (t) => {
+      const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
+      t.after(() => {
+        if (previous) Object.defineProperty(globalThis, "window", previous);
+        else Reflect.deleteProperty(globalThis, "window");
+      });
+      Object.defineProperty(globalThis, "window", { configurable: true, value: {
+        navigator: { locks: { request: () => Promise.reject(new DOMException("denied", lockError)) } },
+      } });
+      const wishId = seedWish();
+      state().hydrate();
+      const other = openArchive();
+      const quiet = openArchive();
+      const results = await Promise.all([state().requestWish(wishId), other.getState().requestWish(wishId)]);
+      assert.deepEqual(results.filter((result) => result === null), [null]);
+      assert.match(results.find((result) => result !== null) ?? "", /请刷新后继续/);
+      const saved = JSON.parse(storage.get(SAVE_KEY)!);
+      assert.equal(saved.wishes.pending.length, 1);
+      assert.equal(saved.wishes.balance, 3);
+      quiet.setState({ xp: 77 });
+      assert.equal(await quiet.getState().persist(undefined, true), false);
+      assert.equal(JSON.parse(storage.get(SAVE_KEY)!).wishes.balance, 3);
+      assert.equal(JSON.parse(storage.get(SAVE_KEY)!).xp, saved.xp);
+      assert.match(quiet.getState().storageError ?? "", /请刷新后继续/);
+    });
+  }
+
+  it("写入前重读发现原文已变时放弃本次申请，不改余额和券", async () => {
+    const wishId = seedWish();
+    state().hydrate();
+    const original = storage.get(SAVE_KEY)!;
+    const newer = JSON.stringify({ ...JSON.parse(original), revision: 4, xp: 9 });
+    let reads = 0;
+    let wrote = false;
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+      getItem: (key: string) => {
+        if (key === SAVE_KEY) {
+          reads += 1;
+          if (reads === 4) {
+            storage.set(SAVE_KEY, newer);
+            return newer;
+          }
+        }
+        return storage.get(key) ?? null;
+      },
+      setItem: (key: string, value: string) => {
+        if (key === SAVE_KEY) wrote = true;
+        storage.set(key, value);
+      },
+      removeItem: (key: string) => storage.delete(key),
+    } });
+    assert.match(await state().requestWish(wishId) ?? "", /请刷新后继续/);
+    assert.equal(wrote, false, `reads=${reads}`);
+    assert.equal(storage.get(SAVE_KEY), newer);
+    assert.equal(state().wishes.balance, 6);
+    assert.equal(state().wishes.pending.length, 0);
+    assert.equal(state().revision, 0);
+  });
 });
 function answer(ok = true) {
   const s = state().session!;
