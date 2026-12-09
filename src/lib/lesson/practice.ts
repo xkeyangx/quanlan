@@ -167,7 +167,7 @@ function buildPractice(demo: DemoId, grade: Grade, level: number, rng: Rng, n = 
       if (lv === 1) return { ...base, kind: "fill", params: { q: 1 }, prompt: "1 时 = （　）分", answer: "60", steps: ["分针走一圈是 60 分，时针走一大格是 1 时。"], traps: { "100": "1 时 = 60 分。" } };
       const p = normalizeParams(demo, { h: rng.int(1, 12), m: rng.int(lv === 2 ? 0 : 1, 11) * 5 });
       const ans = `${p.h}时${p.m}分`;
-      if (p.m === 0) {
+      if (grade === 2 && p.m === 0) {
         const wrongHour = `${p.h % 12 + 1}时0分`;
         const wrongMinute = `${p.h}时5分`;
         return {
