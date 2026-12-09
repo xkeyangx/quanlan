@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { preview } from 'vite';
 import { chromium } from 'playwright';
 import { runStateRegression } from './state-regression.mjs';
+import { runWishTabs } from './check-wish-tabs.mjs';
 
 const started = Date.now();
 const server = await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: false }, logLevel: 'error' });
@@ -181,7 +182,9 @@ try {
     ok('损坏的存档/课堂记录/AI 设置：页面正常，主档、课堂和每日题数原样保留');
   }
   const statePassed = await runStateRegression(browser, BASE);
-  console.log(`浏览器测试通过：原有冒烟 ${passed} 项 + 状态回归 ${statePassed} 项，共 ${passed + statePassed} 项，用时 ${Math.round((Date.now() - started) / 1000)} 秒`);
+  const wishPassed = await runWishTabs(browser, BASE);
+  console.log(`跨标签页愿望：${wishPassed} 通过`);
+  console.log(`浏览器测试通过：原有冒烟 ${passed} 项 + 状态回归 ${statePassed} 项 + 跨标签页愿望 ${wishPassed} 项，共 ${passed + statePassed + wishPassed} 项，用时 ${Math.round((Date.now() - started) / 1000)} 秒`);
 } finally {
   await browser.close();
   await server.close();
