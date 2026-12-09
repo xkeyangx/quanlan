@@ -1,3 +1,20 @@
+## Quanlan Math (全览数学)
+
+- Quanlan Math is a free, no-signup web app for elementary-school math practice in grades 1–6, aligned with the Chinese 人教版 textbook structure.
+- It offers practice sets, explanations for wrong answers, interactive lessons and demos, a mistake book, and exportable learning reports.
+- It is for Chinese elementary-school children and parents who practise alongside them. [Live site](https://www.yanghat.cn) · [Start practising](https://www.yanghat.cn/?practice=1)
+- The repository was created on 2026-09-05 and has 105 commits on `main` and 19 GitHub releases. The latest release is `v0.25.4`.
+- Every push to `main` and every pull request runs the GitHub Actions `Check` workflow with three jobs (`verify`, `smoke`, and `site`).
+- MIT for source code and CC BY-NC 4.0 for [new, licensable original course content](CONTENT-LICENSE.md).
+
+## Built with AI agents
+
+- Grok Bot acts as chief of staff. It plans the work, dispatches tasks, verifies results by checking evidence such as passing GitHub Actions checks, and reports to the owner daily.
+- Codex CLI writes code changes on branches and submits them as pull requests.
+- GitHub Actions CI runs on every pull request; the owner reviews the CI results and approves every merge and deployment.
+
+---
+
 # 全览数学
 
 当前版本：**v0.25.4**。对外产品名为「全览数学」。仓库名已改为 quanlan，内部标识仍为 kaiqiao；历史名称「开窍」「开窍数学」的许可说明见下方。
