@@ -18,11 +18,11 @@ function rich(): ReturnType<typeof emptyWishes> {
   let s = emptyWishes();
   s = addWish(s, "一起去公园玩", 5);
   s = addWish(s, "多看一集动画", 3);
-  s = creditLantern(s);
-  s = creditLantern(s);
-  s = creditLantern(s);
-  s = creditLantern(s);
-  s = creditLantern(s);
+  s = creditLantern(s, "2026-11-11");
+  s = creditLantern(s, "2026-11-12");
+  s = creditLantern(s, "2026-11-13");
+  s = creditLantern(s, "2026-11-14");
+  s = creditLantern(s, "2026-11-15");
   return s; // 余额 5，愿望 2 张
 }
 
@@ -99,9 +99,9 @@ describe("申请、兑现、拒绝", () => {
     let s = emptyWishes();
     s = addWish(s, "一起去公园玩", 5);
     s = addWish(s, "多看一集动画", 3);
-    s = creditLantern(s);
-    s = creditLantern(s);
-    s = creditLantern(s);
+    s = creditLantern(s, "2026-11-16");
+    s = creditLantern(s, "2026-11-17");
+    s = creditLantern(s, "2026-11-18");
     assert.equal(s.balance, 3);
     assert.throws(() => requestWish(s, s.wishes[0]!.id, MON), /还差 2 盏灯/);
     const after = requestWish(s, s.wishes[1]!.id, MON);
@@ -166,7 +166,7 @@ describe("申请、兑现、拒绝", () => {
 describe("每周次数与暂停", () => {
   it("每周最多兑换默认 1 次：到上限后不能再申请，自然周一过又能换", () => {
     let s = rich();
-    s = creditLantern(s); // 余额 6
+    s = creditLantern(s, "2026-11-19"); // 余额 6
     s = requestWish(s, s.wishes[1]!.id, MON);
     s = confirmWish(s, s.pending[0]!.id, MON);
     assert.equal(weeklyRedeemed(s, MON), 1);
@@ -215,8 +215,8 @@ describe("清空与点亮攒灯", () => {
     assert.deepEqual(s.pending, []);
   });
   it("点亮攒灯：creditLantern 余额 +1", () => {
-    assert.equal(creditLantern(emptyWishes()).balance, 1);
-    assert.equal(creditLantern(creditLantern(emptyWishes())).balance, 2);
+    assert.equal(creditLantern(emptyWishes(), MON).balance, 1);
+    assert.equal(creditLantern(creditLantern(emptyWishes(), MON), TUE).balance, 2);
   });
 });
 

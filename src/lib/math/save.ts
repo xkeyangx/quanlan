@@ -135,6 +135,10 @@ export function parseSave(value: unknown): PersistShape {
   if (value.wishes !== undefined) {
     const wishes = validWishes(value.wishes);
     if (!wishes) return invalid();
+    // 旧版本只在灯笼中记日期，迁移时从本机最近点亮日补齐。
+    if (record(value.wishes) && value.wishes.creditedOn === undefined) {
+      wishes.creditedOn = Object.keys(out.lantern.lit).sort().pop() ?? "";
+    }
     out.wishes = wishes;
   }
   if (value.selectedGrade !== undefined) {

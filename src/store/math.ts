@@ -430,7 +430,8 @@ const archiveActions: StateCreator<MathState, [], [], ArchiveActions> = (set, ge
           if (!current()) return false;
           const checked = parseSave(data);
           const local = archiveMetadata(diskSave);
-          checked.wishes = local.wishes ?? get().wishes;
+          const wishes = local.wishes ?? get().wishes;
+          checked.wishes = { ...wishes, creditedOn: wishes.creditedOn || get().wishes.creditedOn };
           checked.lantern = rollover(checked.lantern, todayStamp(), new Date(), checked.wrong.length);
           let reviewData = extras?.review ? parseReview(extras.review) : emptyReview();
           for (const q of checked.wrong) reviewData = enqueueReview(reviewData, q, Date.now());
@@ -475,7 +476,7 @@ export const createMathStore = () => create<MathState>((set, get, api) => ({
     const res = recordAnswer(s.lantern, { today: todayStamp(now), now, ms: input.ms, wrongFixed: input.wrongFixed ?? false, wrongTotal: s.wrong.length });
     if (input.ok === undefined && res.state === s.lantern && !res.litNow) return;
     // 点亮一次小灯笼，可兑换灯 +1：一天只会点亮一次，所以无论练题还是微闯关点亮，余额都只 +1。
-    const wishes = res.litNow ? creditLanternWishes(s.wishes) : s.wishes;
+    const wishes = res.litNow ? creditLanternWishes(s.wishes, res.state.today.date) : s.wishes;
     set({ lantern: res.state, wishes, lanternEvent: res.litNow ? { type: "lit", celebrate: now.getHours() < 21, sessionStartedAt: s.session?.startedAt ?? 0 } : s.lanternEvent });
     get().persist(input.ok === undefined ? undefined : answerRecords(input.ok, now));
   },
@@ -703,7 +704,7 @@ export const createMathStore = () => create<MathState>((set, get, api) => ({
       // 点亮一次小灯笼，可兑换灯 +1：一天只会点亮一次，所以练题点亮也只 +1。
       if (res.litNow) {
         lanternEvent = { type: "lit", celebrate: now.getHours() < 21, sessionStartedAt: session.startedAt };
-        wishes = creditLanternWishes(wishes);
+        wishes = creditLanternWishes(wishes, res.state.today.date);
       }
     }
     set({

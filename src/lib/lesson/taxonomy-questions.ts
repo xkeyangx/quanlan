@@ -841,5 +841,14 @@ export function checkTopicAnswer(q: TaxonomyQuestion, given: string): boolean {
     const actual = parseClockTime(norm(given));
     if (expected && actual) return expected.h === actual.h && expected.m === actual.m && expected.s === actual.s;
   }
-  return norm(given) === norm(q.answer);
+  const answer = norm(given), target = norm(q.answer);
+  if (/^-?\d+\/[1-9]\d*$/.test(target) && answer.length <= 120 &&
+      !/^(frac_reduce|frac_equal)$/.test(q.kind ?? "") && !/最简|约分|分母|指定分子/.test(q.prompt)) {
+    const m = /^(-?\d+)\/([1-9]\d*)$/.exec(answer);
+    if (m) {
+      const [a, b] = target.split("/");
+      return BigInt(m[1]!) * BigInt(b!) === BigInt(m[2]!) * BigInt(a!);
+    }
+  }
+  return answer === target;
 }
