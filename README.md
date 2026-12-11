@@ -3,7 +3,7 @@
 - Quanlan Math is a free, no-signup web app for elementary-school math practice in grades 1–6, aligned with the Chinese 人教版 textbook structure.
 - It offers practice sets, explanations for wrong answers, interactive lessons and demos, a mistake book, and exportable learning reports.
 - It is for Chinese elementary-school children and parents who practise alongside them. [Live site](https://www.yanghat.cn) · [Start practising](https://www.yanghat.cn/?practice=1)
-- The repository was created on 2026-09-05 and has 105 commits on `main` and 19 GitHub releases. The latest release is `v0.25.4`.
+- The repository was created on 2026-09-05. The latest release is `v0.25.5`.
 - Every push to `main` and every pull request runs the GitHub Actions `Check` workflow with three jobs (`verify`, `smoke`, and `site`).
 - MIT for source code and CC BY-NC 4.0 for [new, licensable original course content](CONTENT-LICENSE.md).
 
@@ -17,7 +17,7 @@
 
 # 全览数学
 
-当前版本：**v0.25.4**。对外产品名为「全览数学」。仓库名已改为 quanlan，内部标识仍为 kaiqiao；历史名称「开窍」「开窍数学」的许可说明见下方。
+当前版本：**v0.25.5**。对外产品名为「全览数学」。仓库名已改为 quanlan，内部标识仍为 kaiqiao；历史名称「开窍」「开窍数学」的许可说明见下方。
 
 适合家长陪练的小学数学网页工具。先选年级，再完成一组练习；答错时看解析、做同考点巩固，最后导出学情。
 
