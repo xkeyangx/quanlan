@@ -40,6 +40,8 @@ export type PendingWish = {
 export type WishState = {
   /** 可兑换灯：每点亮一次小灯笼 +1，与累计点亮分开记。 */
   balance: number;
+  /** 本机最后发奖日，不随练习备份回退。 */
+  creditedOn: string;
   wishes: Wish[];
   pending: PendingWish[];
   /** 暂停全部：暂停期间孩子不能申请。 */
@@ -59,7 +61,7 @@ export type WishState = {
 
 export function emptyWishes(): WishState {
   return {
-    balance: 0, wishes: [], pending: [], paused: false,
+    balance: 0, creditedOn: "", wishes: [], pending: [], paused: false,
     weeklyLimit: WEEKLY_REDEEM_DEFAULT, redeemedThisWeek: 0, redeemedWeek: "",
     pin: "", parentNote: "", parentNoteAt: 0,
   };
@@ -93,6 +95,7 @@ function isId(x: unknown): x is string {
 /** 严格校验：形状不对返回 null。旧存档没有 wishes 字段时由调用方按空处理。 */
 export function validWishes(value: unknown): WishState | null {
   if (!rec(value)) return null;
+  if (value.creditedOn !== undefined && !isStamp(value.creditedOn)) return null;
   if (!count(value.balance, 100000)) return null;
   if (!Array.isArray(value.wishes) || value.wishes.length > WISH_MAX) return null;
   if (!Array.isArray(value.pending) || value.pending.length > WISH_MAX) return null;
@@ -121,7 +124,7 @@ export function validWishes(value: unknown): WishState | null {
     pending.push({ id: p.id, wishId: p.wishId, text: p.text, price: p.price, requestedAt: p.requestedAt });
   }
   return {
-    balance: value.balance, wishes, pending, paused: value.paused,
+    balance: value.balance, creditedOn: value.creditedOn ?? "", wishes, pending, paused: value.paused,
     weeklyLimit: value.weeklyLimit, redeemedThisWeek: value.redeemedThisWeek,
     redeemedWeek: value.redeemedWeek as string, pin: value.pin,
     parentNote: value.parentNote, parentNoteAt: value.parentNoteAt,
@@ -133,9 +136,10 @@ export function weeklyRedeemed(state: WishState, today: string): number {
   return state.redeemedWeek === weekMondayStamp(today) ? state.redeemedThisWeek : 0;
 }
 
-/** 点亮一次小灯笼，可兑换灯 +1。 */
-export function creditLantern(state: WishState): WishState {
-  return { ...state, balance: state.balance + 1 };
+/** 按北京时间发奖。旧备份重放或时钟回拨不能再次领灯。 */
+export function creditLantern(state: WishState, today: string): WishState {
+  if (!isStamp(today) || today <= state.creditedOn) return state;
+  return { ...state, balance: state.balance + 1, creditedOn: today };
 }
 
 /** 家长写愿望：最多 6 张，每张最多 12 个字，价格只能是 3/5/7/14。形状不对就抛错，不写入。 */

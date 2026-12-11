@@ -328,6 +328,36 @@ describe("愿望券（store 集成）", () => {
     for (let i = 0; i < 10; i += 1) state().recordLanternSubmission({ ms: 3000, now: day });
   };
 
+  it("恢复第九题的备份、重开、换答题入口都不能重复发奖，次日正常发奖", () => {
+    for (let i = 0; i < 9; i++) state().recordLanternSubmission({ ms: 3000 });
+    const { data, extras } = readPracticeBackup(exportBackup(state()));
+    state().recordLanternSubmission({ ms: 3000 });
+    const today = state().lantern.today.date;
+    assert.equal(state().wishes.creditedOn, today);
+    for (let i = 0; i < 2; i++) {
+      assert.equal(state().restore(data, extras), true);
+      useMath = openArchive();
+      assert.equal(state().wishes.creditedOn, today);
+      assert.equal(state().lantern.today.counted, 9);
+      if (i === 0) lightByPractice();
+      else state().recordLanternSubmission({ ms: 3000 });
+      assert.equal(state().wishes.balance, 1);
+    }
+    lightOn(1);
+    assert.equal(openArchive().getState().wishes.balance, 2);
+  });
+
+  it("旧存档已点亮时恢复空白进度，同日不重发", () => {
+    lightOn(0);
+    const old = JSON.parse(storage.get(SAVE_KEY)!);
+    delete old.wishes.creditedOn;
+    storage.set(SAVE_KEY, JSON.stringify(old));
+    useMath = openArchive();
+    assert.equal(state().restore(emptyPersist()), true);
+    lightOn(0);
+    assert.equal(state().wishes.balance, 1);
+  });
+
   it("练题点亮小灯笼，可兑换灯 +1；当天再练不多加", () => {
     assert.equal(state().wishes.balance, 0);
     lightByPractice();

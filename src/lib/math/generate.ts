@@ -214,9 +214,9 @@ function statQ(level: number, rng: Rng): Question {
   if (level <= 6) {
     const hi = Math.max(a, b);
     const lo = Math.min(a, b);
-    const who = a >= b ? "一班" : "二班";
+    const who = a === b ? "一样多" : a > b ? "一班" : "二班";
     if (rng.chance(0.5)) {
-      return asChoice(rng, id, `一班 ${a} 人，二班 ${b} 人。哪班人更多？`, who, `${hi} > ${lo}，所以${who}更多。`, ["一班", "二班", "一样多"]);
+      return asChoice(rng, id, `一班 ${a} 人，二班 ${b} 人。哪班人更多？`, who, a === b ? `${a} = ${b}，两班一样多。` : `${hi} > ${lo}，所以${who}更多。`, ["一班", "二班", "一样多"]);
     }
     return asKeypad(id, `一班 ${a} 人，二班 ${b} 人。相差多少人？`, hi - lo, `${hi} − ${lo} = ${hi - lo}`);
   }
@@ -292,8 +292,8 @@ function wan(level: number, rng: Rng): Question {
     );
   }
   if (level <= 2) {
-    const [a, b] = rng.chance(0.5) ? noCarryAdd(rng, len) : noBorrowSub(rng, len);
-    if (a >= b && rng.chance(0.45)) {
+    if (rng.chance(0.45)) {
+      const [a, b] = noBorrowSub(rng, len);
       return asKeypad(id, `${a} − ${b} = ?`, a - b, `${a} − ${b} = ${a - b}（各位都不退位）`);
     }
     const [x, y] = noCarryAdd(rng, len);
