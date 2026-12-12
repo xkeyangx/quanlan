@@ -1,14 +1,14 @@
 /** 小学阶段用到的精确小数工具：用“整数 + 小数位数”表示，避免 0.1 + 0.2 这类浮点误差。 */
 
-/** 把 value / 10^scale 格式化为去掉末尾 0 的小数字符串。 */
-export function fmtScaled(value: number, scale: number): string {
+/** 把 value / 10^scale 格式化为小数字符串；默认去掉末尾 0，讲解小数位时可保留。 */
+export function fmtScaled(value: number, scale: number, keepZeros = false): string {
   if (!Number.isInteger(value) || !Number.isInteger(scale) || scale < 0) throw new Error("fmtScaled 需要整数");
   const neg = value < 0;
   const abs = Math.abs(value);
   const base = 10 ** scale;
   const int = Math.floor(abs / base);
   let frac = scale > 0 ? String(abs % base).padStart(scale, "0") : "";
-  frac = frac.replace(/0+$/, "");
+  if (!keepZeros) frac = frac.replace(/0+$/, "");
   return `${neg ? "-" : ""}${int}${frac ? `.${frac}` : ""}`;
 }
 

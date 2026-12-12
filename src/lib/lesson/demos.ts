@@ -45,7 +45,10 @@ export function law(p: Params) {
 export function decimalMul(p: Params) {
   // a、b 都是“十分之几”的整数表示
   const int = p.a * p.b; // 积放大了 100 倍
-  return { aText: fmtScaled(p.a, 1), bText: fmtScaled(p.b, 1), intProduct: int, product: fmtScaled(int, 2), raw: `${Math.floor(int / 100)}.${String(int % 100).padStart(2, "0")}` };
+  return {
+    aText: fmtScaled(p.a, 1, true), bText: fmtScaled(p.b, 1, true),
+    intProduct: int, product: fmtScaled(int, 2), raw: fmtScaled(int, 2, true),
+  };
 }
 
 export function balance(p: Params) {
@@ -498,8 +501,8 @@ export function lessonScript(id: DemoId, raw: Params, grade: Grade, variant = 0)
         { say: `计算 ${r.aText} 乘 ${r.bText}。`, board: [T(`${r.aText} × ${r.bText} = ?`, "title")], scene: { reveal: 1 } },
         { say: `先把 ${r.aText} 看成 ${intA}，${r.bText} 看成 ${intB}，都扩大到原来的 10 倍。`, board: [T(`${r.aText} → ${intA}（×10）`), T(`${r.bText} → ${intB}（×10）`)], scene: { reveal: 2 } },
         { say: `按整数乘：${intA} 乘 ${intB} 等于 ${r.intProduct}。`, board: [{ kind: "column" as const, id: "col", lines: [String(intA), `× ${intB}`, "────", String(r.intProduct)] }], highlight: ["col"], scene: { reveal: 3 } },
-        { say: v === 1 ? "两个因数一共扩大了 100 倍，积就要缩小到原来的 100 分之一。" : "两个因数一共有两位小数，就从积的右边数出两位，点上小数点。", board: [T(v === 1 ? `${r.intProduct} ÷ 100` : "因数共 2 位小数 → 积 2 位小数", "note")], scene: { reveal: 4 } },
-        { say: r.raw !== r.product ? `得到 ${r.raw}，末尾的 0 可以去掉，写成 ${r.product}。` : `得到 ${r.product}。`, board: [{ kind: "formula" as const, id: "f", text: `${r.aText} × ${r.bText} = ${r.product}` }], highlight: ["f"] },
+        { say: v === 1 ? "两个因数各乘了 10，积就乘了 100。现在把积除以 100。" : "两个因数一共有两位小数，就从积的右边数出两位，点上小数点。", board: [T(v === 1 ? `${r.intProduct} ÷ 100` : "因数共 2 位小数 → 从右数 2 位点上小数点", "note")], scene: { reveal: 4 } },
+        { say: r.raw !== r.product ? `得到 ${r.raw}，末尾的 0 可以去掉，写成 ${r.product}。` : `得到 ${r.product}。`, board: [{ kind: "formula" as const, id: "f", text: `${r.aText} × ${r.bText} = ${r.product}` }], highlight: ["f"], scene: { reveal: 5 } },
       ]);
     }
     case "balance": {

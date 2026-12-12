@@ -117,7 +117,15 @@ function buildPractice(demo: DemoId, grade: Grade, level: number, rng: Rng, n = 
       const p = normalizeParams(demo, { a, b });
       const r = decimalMul(p);
       const wrongShift = String(r.intProduct / 10);
-      return { ...base, kind: "fill", params: p, prompt: `${r.aText} × ${r.bText} = ?`, answer: r.product, steps: [`按整数算：${p.a}×${p.b} = ${r.intProduct}`, "两个因数一共有两位小数，积也有两位小数。", `${r.aText}×${r.bText} = ${r.product}`], traps: { [wrongShift]: "小数位数数少了：两个因数一共有 2 位小数。", [String(r.intProduct)]: "还没点小数点哦。" } };
+      return {
+        ...base, kind: "fill", params: p, prompt: `${r.aText} × ${r.bText} = ?`, answer: r.product,
+        steps: [
+          `按整数算：${p.a}×${p.b} = ${r.intProduct}`,
+          `两个因数共有两位小数。从积的右边数出两位，点上小数点，得到 ${r.raw}。`,
+          r.raw === r.product ? `${r.aText}×${r.bText} = ${r.product}` : `去掉小数末尾的 0：${r.raw} = ${r.product}。`,
+        ],
+        traps: { [wrongShift]: "小数位数数少了：两个因数一共有 2 位小数。", [String(r.intProduct)]: "还没点小数点哦。" },
+      };
     }
     case "balance": {
       const p = normalizeParams(demo, { a: rng.int(lv === 1 ? 1 : 2, 6), b: rng.int(1, 20), x: rng.int(1, 12) });
