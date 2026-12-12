@@ -1,7 +1,7 @@
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { dueReviews, reviewId } from "@/lib/math/review";
 import { Suspense, useEffect, useState } from "react";
-import { classSummary, dateLabel, greeting, requestLesson, todayPicks } from "@/lib/lesson/today";
+import { classSummary, dateLabel, greeting, requestLesson, requestLabs, todayPicks } from "@/lib/lesson/today";
 import { loadClassLog, type ClassLog } from "@/lib/lesson/class-log";
 import { loadActivity, weekSummary, type Activity } from "@/lib/activity";
 import type { DemoId } from "@/lib/lesson/demos";
@@ -10,7 +10,7 @@ import { CalcDrill, ComposePanel, MicroGameRoom, PrintCards, RetryPanel, Taxonom
 import { sortWrong } from "@/lib/math/compose";
 import { ArrowRight, Calculator, Gamepad2, Printer, SlidersHorizontal, LibraryBig, ListChecks, BookOpen, FlaskConical, NotebookPen, Presentation, Check, ChevronRight, Download, Flame, Lightbulb, LockKeyhole, Map as MapIcon, RotateCcw, Search, Sparkles, Star, Target, Timer, Trophy, Zap, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { CHAPTERS, GRADE_LABEL, LEVELS_PER_CHAPTER, chapterById, chaptersOfGrade } from "@/lib/math/chapters";
+import { CHAPTERS, DAILY_COUNT, GRADE_LABEL, LEVELS_PER_CHAPTER, chapterById, chaptersOfGrade } from "@/lib/math/chapters";
 import { unlockAudio, playTap } from "@/lib/math/audio";
 import { chapterStarSum, clearedLevels, currentStreak, isChapterUnlocked, isLevelUnlocked, nextCampaign, starKey, todayStamp, totalStars } from "@/lib/math/progress";
 import { SKILL_LABEL, attemptSummary, skillRows, isSkillId, oralPace, weakSkills } from "@/lib/math/skills";
@@ -42,53 +42,35 @@ export function Home() {
   const cls = classSummary(log, now);
   const tap = (action: () => void) => { unlockAudio(); if (!s.muted) playTap(); action(); };
   const openLesson = (demo: DemoId) => tap(() => { requestLesson(demo, s.selectedGrade, "今日推荐"); s.go("class"); });
-  const plan = [
-    { key: "class", done: cls.today, title: "上一节互动课", detail: picks.math ? `推荐：${picks.math.title}` : "去课堂选一节课", action: () => (picks.math ? openLesson(picks.math.id) : tap(() => s.go("class"))), icon: Presentation },
-    { key: "daily", done: dailyDone, title: "完成每日练习", detail: `${GRADE_LABEL[s.selectedGrade]} · 10 道基础题`, action: () => tap(s.startDaily), icon: Target },
-    { key: "review", done: dueCount === 0, title: "今日到期复习", detail: dueCount ? `${dueCount} 道到期 · 含逾期题` : "今日暂无到期题，可主动再练", action: () => tap(() => s.go("review")), icon: NotebookPen },
-  ];
-  const doneCount = plan.filter((x) => x.done).length;
-  const nextStep = plan.find((x) => !x.done);
   return <div className="page-enter home-v2">
     <header className="home-hero-head">
       <div>
         <p className="eyebrow">{dateLabel(now)} · {GRADE_LABEL[s.selectedGrade]}</p>
-        <h1>{greeting(now.getHours())}，今天也开窍一点。</h1>
-        <p className="page-description">{doneCount === 3 ? "今天的计划全部完成啦，真棒！想多学一点，就去课堂做个实验。" : "按下面三步来：先看懂，再练习，最后把错题弄明白。"}</p>
-      </div>
-      <div className="home-pills" aria-label="今日概况">
-        <span className="home-pill tone-peach"><Flame size={15} />连续 {currentStreak(s.streak, s.lastPlayDate)} 天</span>
-        <span className="home-pill tone-gold"><Star size={15} />{totalStars(s.stars)} 颗星</span>
+        <h1>{greeting(now.getHours())}，试试今天的题。</h1>
       </div>
     </header>
-
     <section className="plan-card" aria-labelledby="plan-title">
       <div className="plan-main">
-        <span className="hero-kicker"><span className="status-dot" />{doneCount === 3 ? "今日计划已完成" : `今日计划 · 还差 ${3 - doneCount} 个学习步骤`}</span>
+        <span className="hero-kicker">{dailyDone ? "今天已练过" : "今天的第一步"} · {dueCount ? "有到期错题" : "无到期错题"}</span>
         <div className="plan-head">
-          <ProgressRing value={doneCount} max={3} />
-          <div><h2 id="plan-title">今天的学习计划</h2><p>{nextStep ? `下一步：${nextStep.title}` : "三步都完成了，给自己点个赞！"}</p></div>
+          <div><h2 id="plan-title">每日一练</h2><p>{GRADE_LABEL[s.selectedGrade]} · {DAILY_COUNT} 道题，不限时</p></div>
         </div>
-        <ol className="plan-steps">{plan.map((step, i) => { const Icon = step.icon; return <li key={step.key}>
-          <button type="button" className={cn("plan-step", step.done && "is-done", step === nextStep && "is-next")} onClick={step.action}>
-            <span className="plan-step-no">{step.done ? <Check size={15} /> : i + 1}</span>
-            <span className="plan-step-icon"><Icon size={18} /></span>
-            <span className="plan-step-text"><strong>{step.title}</strong><small>{step.detail}</small></span>
-            <ArrowRight size={16} className="plan-step-arrow" />
-          </button>
-        </li>; })}</ol>
+        <button type="button" aria-label={dailyDone ? "再练一组，完成每日练习" : "开始练习，完成每日练习"} className="plan-step is-next" onClick={() => tap(s.startDaily)}>
+          <span>{dailyDone ? "再练一组" : "开始练习"}</span><ArrowRight size={21} />
+        </button>
+        {dueCount ? <button className="plan-step due-link" type="button" onClick={() => tap(() => s.go("review"))}>复习 {dueCount} 道错题<NotebookPen size={18}/></button> : null}
       </div>
-      <div className="plan-art" aria-hidden="true"><span className="orbit orbit-one" /><span className="orbit orbit-two" /><span className="math-doodle doodle-one">+</span><span className="math-doodle doodle-two">÷</span><Mascot mood={doneCount === 3 ? "happy" : "idle"} /></div>
+      <div className="plan-art" aria-hidden="true"><span className="orbit orbit-one" /><span className="orbit orbit-two" /><Mascot mood={dailyDone ? "happy" : "idle"} /></div>
     </section>
-
-    <LanternCard />
-
-    <WishCard />
-
+    <nav className="quick-study" aria-label="自主学习">
+      <button type="button" onClick={() => tap(() => s.go("class"))}><Presentation size={22}/>找课</button>
+      <button type="button" onClick={() => tap(() => { requestLabs(); s.go("class"); })}><FlaskConical size={22}/>做实验</button>
+    </nav>
+    <details className="home-more"><summary>自由练习与推荐课</summary>
     <div className="section-heading"><h2>今日推荐</h2><span>每天自动换一节</span></div>
     <div className="pick-grid">
       {picks.math ? <PickCard tone="math" kicker="数学互动课" title={picks.math.title} summary={picks.math.summary} cta="去上课" icon={Presentation} onClick={() => openLesson(picks.math!.id)} /> : null}
-      {picks.science ? <PickCard tone="science" kicker="科学小实验" title={picks.science.title} summary={picks.science.summary} cta="做实验" icon={FlaskConical} onClick={() => openLesson(picks.science!.id)} /> : null}
+      {picks.science ? <PickCard tone="science" kicker="科学小实验" title={picks.science.title} summary={picks.science.summary} cta="进入实验" icon={FlaskConical} onClick={() => openLesson(picks.science!.id)} /> : null}
     </div>
 
     <div className="home-feature-grid home-feature-grid--v2">
@@ -108,11 +90,16 @@ export function Home() {
       <ModeCard icon={Timer} tone="blue" title="90 秒小挑战" description="先求答对，再试试快一点" onClick={() => tap(s.startSprint)} />
       <ModeCard icon={Zap} tone="lavender" title="和窍窍比一比" description="60 秒 · 与电脑伙伴一起练" onClick={() => tap(s.startDuel)} />
     </div>
+    </details>
+    <details className="home-more"><summary>我的进步与心愿</summary>
+    <LanternCard />
+    <WishCard />
     <div className="section-heading"><h2>这一周</h2><span>练习和课堂的答题都算</span></div>
     <WeekCard />
     <div className="section-heading"><h2>每一步，都有记录</h2><span>所有年级累计</span></div>
     <div className="metrics-grid metrics-grid--4"><Metric icon={Flame} tone="peach" label="连续练习 · 天" value={String(currentStreak(s.streak, s.lastPlayDate))} /><Metric icon={Star} tone="gold" label="闯关星星" value={String(totalStars(s.stars))} /><Metric icon={Lightbulb} label="成长积分" value={String(s.xp)} /><Metric icon={Presentation} tone="blue" label="课堂练习 · 题" value={String(cls.attempts)} /></div>
     <p className="gentle-note"><Sparkles size={14} />不用和别人比，看见自己的进步就很好。</p>
+    </details>
   </div>;
 }
 
@@ -139,14 +126,6 @@ export function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 60_000); return () => window.clearInterval(t); }, []);
   return now;
-}
-
-function ProgressRing({ value, max }: { value: number; max: number }) {
-  const r = 26, c = 2 * Math.PI * r, ratio = Math.min(1, value / Math.max(1, max));
-  return <div className="progress-ring" role="img" aria-label={`今日计划完成 ${value}/${max} 个学习步骤`}>
-    <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r={r} className="ring-track" /><circle cx="32" cy="32" r={r} className="ring-value" strokeDasharray={`${c * ratio} ${c}`} transform="rotate(-90 32 32)" /></svg>
-    <strong>{value}<small>/{max}</small></strong>
-  </div>;
 }
 
 function PickCard({ tone, kicker, title, summary, cta, icon: Icon, onClick }: { tone: string; kicker: string; title: string; summary: string; cta: string; icon: LucideIcon; onClick: () => void }) {
@@ -282,6 +261,7 @@ function RetryPanelSlot({ grade, wrong }: { grade: Grade; wrong: WrongItem[] }) 
 }
 
 export function Report() {
+  const [showPrint, setShowPrint] = useState(false);
   const s = useMath();
   const acc = s.stats.answered ? Math.round(s.stats.correct / s.stats.answered * 100) : null;
   const rows = skillRows(s.skillStats);
@@ -311,6 +291,11 @@ export function Report() {
   };
   return <div className="page-enter">
     <PageHeading eyebrow="看见自己的每一步" title="学习小结" description="汇总当前浏览器内所有年级的练习记录，只和自己比。" action={<Button variant="outline" onClick={exportReport}><Download />导出学情</Button>} />
+    <details className="home-more family-print" onToggle={event => { if (event.currentTarget.open) setShowPrint(true); }}>
+      <summary>题卡打印</summary>
+      {showPrint && <Suspense fallback={<p role="status">正在加载题卡…</p>}><PrintCards key={s.selectedGrade} grade={s.selectedGrade} /></Suspense>}
+    </details>
+    <details className="home-more family-settings"><summary>愿望与家长设置</summary><WishCard /></details>
     <Backup />
     <div className="report-overview">
       <section className="accuracy-card"><div className="accuracy-ring" style={{ '--accuracy': `${acc ?? 0}%` } as import('react').CSSProperties}><div><strong>{acc === null ? '—' : acc}<small>{acc === null ? '' : '%'}</small></strong><span>{acc === null ? '等待第一次练习' : '普通练习正确率'}</span></div></div><p>{s.stats.answered ? `答对 ${s.stats.correct} / ${s.stats.answered} 题` : '还没有普通练习记录。'}</p></section>

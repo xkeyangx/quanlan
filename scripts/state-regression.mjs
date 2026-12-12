@@ -341,6 +341,7 @@ export async function runStateRegression(browser, base) {
         await button(page, '返回课程目录').click();
         await page.locator('.class-picker').waitFor();
         if (action === '切换课程') {
+          if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
           await page.getByRole('group', { name: '年级', exact: true }).getByRole('button', { name: '五年级' }).click();
           await page.locator('.class-unit').filter({ has: page.locator('strong', { hasText: '小数乘法' }) }).getByRole('button', { name: '上课' }).click();
           await page.locator('.lesson-head h1', { hasText: '小数乘小数' }).waitFor();

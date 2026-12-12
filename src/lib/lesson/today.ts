@@ -71,3 +71,9 @@ export function lessonFromSearch(search: string): { demo: DemoId; grade: Grade }
   const grades = DEMOS[demo].grades;
   return { demo, grade: (grades.includes(g as Grade) ? g : grades[0]) as Grade };
 }
+
+/** 跨懒加载的一次性实验入口。不将本次导航写进学习档案。 */
+let labsPending = false;
+export function requestLabs() { labsPending = true; }
+export function peekLabs() { return labsPending; }
+export function clearLabs() { labsPending = false; }

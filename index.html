@@ -15,7 +15,7 @@
         var incoming = new URLSearchParams(location.search);
         var next = new URLSearchParams();
         next.set("practice", "1");
-        ["lesson", "grade"].forEach(function (key) {
+        ["lesson", "grade", "view"].forEach(function (key) {
           var value = incoming.get(key);
           if (value) next.set(key, value);
         });

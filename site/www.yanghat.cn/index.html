@@ -29,7 +29,7 @@
       if (params.get("practice") !== "1") return;
       document.documentElement.classList.add("is-practice");
       var inner = new URLSearchParams();
-      ["lesson", "grade"].forEach(function (key) {
+      ["lesson", "grade", "view"].forEach(function (key) {
         var value = params.get(key);
         if (value) inner.set(key, value);
       });
@@ -39,7 +39,7 @@
       var hash = /^[1-6]$/.test(hashGrade) ? "#grade=" + hashGrade : "";
       window.__kaiqiaoSrc = "/app/" + (inner.toString() ? "?" + inner.toString() : "") + hash;
       // 练习应用的入口脚本和样式先并行下载，不等本页样式表；文件名由 scripts/sync-app-to-site.mjs 构建时写入。
-      var APP_ENTRY = ["/app/assets/index-DMjnUkGT.js","/app/assets/index-nndM_cLv.css"];
+      var APP_ENTRY = ["/app/assets/index-CRIC569f.js","/app/assets/index-CbUJf__x.css"];
       APP_ENTRY.forEach(function (href) {
         var link = document.createElement("link");
         link.rel = "preload";
@@ -56,7 +56,7 @@
     html.is-practice #practice-frame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #f7f6ef; }
   </style>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=20261203">
+  <link rel="stylesheet" href="styles.css?v=20261213-child">
   <script src="app.js?v=20261030" defer></script>
 <link rel="stylesheet" href="/pelican.css"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="全览数学"><meta name="apple-mobile-web-app-status-bar-style" content="default"><script type="module" src="/install.js"></script>  <script type="application/ld+json" id="faq-schema">
 {
@@ -68,7 +68,7 @@
       "name": "要注册吗？",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "不需要注册。点击「进入全览数学」，选择合适的年级和题型，就可以免费开始练习。"
+        "text": "不需要注册。点击「开始练习」，选择合适的年级和题型，就可以免费开始练习。"
       }
     },
     {
@@ -125,7 +125,7 @@
         <a href="#kaiqiao">认识全览数学</a>
         <a href="#questions">常见问题</a>
       </div>
-      <a class="nav-practice" href="/?practice=1">开始练习</a>
+      <a class="nav-practice" href="/?practice=1&amp;view=family">家长工具</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-menu" aria-label="打开导航菜单" hidden><span></span><span></span></button>
     </nav>
     <div class="mobile-menu container" id="mobile-menu" hidden>
@@ -156,12 +156,14 @@
 </span>        <h1 id="hero-title">每天一点，<br>把数学<span class="underlined">想明白。</span></h1>
         <p class="hero-description">小学数学 1–6 年级，选题练习、互动讲解、错题复习。</p>
         <div class="hero-actions">
-          <a class="button button-primary" data-primary-cta href="/?practice=1">进入全览数学 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-          <a class="text-link" href="#video">看动画演示 <span aria-hidden="true">↓</span></a>
+          <a class="button button-primary" data-primary-cta aria-label="开始练习，进入全览数学" href="/?practice=1">开始练习 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a class="path-link" href="/?practice=1&amp;view=class">找课</a>
+          <a class="path-link" href="/?practice=1&amp;view=labs">做实验</a>
         </div>
-        <aside id="install-hint" class="install-hint" aria-label="添加到主屏幕" hidden><span data-install-text>可以把全览数学添加到手机主屏幕，下次一点就开。</span><button type="button" data-install hidden>添加</button><button type="button" data-dismiss aria-label="关闭添加到主屏幕提示">关闭</button></aside><p class="hero-note">免费使用 · 无需注册 · 支持离线练习</p>
+        <p class="hero-note">免费使用 · 无需注册 · 支持离线练习</p>
         <nav class="grade-links" aria-label="选择练习年级"><a data-grade="1" href="/?practice=1&amp;grade=1">一年级</a><a data-grade="2" href="/?practice=1&amp;grade=2">二年级</a><a data-grade="3" href="/?practice=1&amp;grade=3">三年级</a><a data-grade="4" href="/?practice=1&amp;grade=4">四年级</a><a data-grade="5" href="/?practice=1&amp;grade=5">五年级</a><a data-grade="6" href="/?practice=1&amp;grade=6">六年级</a></nav>
-        <nav class="grade-directory-links" aria-label="浏览年级目录">浏览目录：<a href="/grade/1/">一年级目录</a><a href="/grade/2/">二年级目录</a><a href="/grade/3/">三年级目录</a><a href="/grade/4/">四年级目录</a><a href="/grade/5/">五年级目录</a><a href="/grade/6/">六年级目录</a></nav>
+        <details class="all-grades"><summary>浏览教材目录</summary><nav class="grade-directory-links" aria-label="浏览年级目录"><a href="/grade/1/">一年级目录</a><a href="/grade/2/">二年级目录</a><a href="/grade/3/">三年级目录</a><a href="/grade/4/">四年级目录</a><a href="/grade/5/">五年级目录</a><a href="/grade/6/">六年级目录</a></nav></details>
+        <aside id="install-hint" class="install-hint" aria-label="添加到主屏幕" hidden><span data-install-text>可以把全览数学添加到手机主屏幕，下次一点就开。</span><button type="button" data-install hidden>添加</button><button type="button" data-dismiss aria-label="关闭添加到主屏幕提示">关闭</button></aside>
       </div>
       <div class="hero-visual">
         <div class="math-paper" role="group" aria-labelledby="demo-title">
@@ -217,7 +219,7 @@
           </a>
         </li>
         <li class="lesson-card lesson-card-all">
-          <a href="/?practice=1">
+          <a href="/?practice=1&amp;view=class">
             <span class="lesson-meta">一到六年级</span>
             <p class="lesson-count"><strong>55</strong> 节数学互动课<br>科学互动与 AI 小实验</p>
             <h3>凑十法、条形统计图、多边形面积……</h3>
@@ -369,7 +371,7 @@
           <div class="local-note" id="records"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><div><h3>练习记录，留在你的设备。</h3><p>重要学情，记得在全览数学「学情」页面<br class="desktop-break">定期导出备份。</p></div></div>
         </div>
         <div class="faq-list">
-<details name="faq"><summary><span><span class="faq-number">01</span>要注册吗？</span><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary><div class="faq-answer"><p>不需要注册。点击「进入全览数学」，选择合适的年级和题型，就可以免费开始练习。</p></div></details>
+<details name="faq"><summary><span><span class="faq-number">01</span>要注册吗？</span><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary><div class="faq-answer"><p>不需要注册。点击「开始练习」，选择合适的年级和题型，就可以免费开始练习。</p></div></details>
 <details name="faq" open><summary><span><span class="faq-number">02</span>记录会丢吗？</span><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary><div class="faq-answer"><p>记录保存在当前浏览器，不提供云端同步。更换设备、清理浏览器或使用无痕模式，可能影响记录保留。<strong>请提前到「学情」页 →「导出备份」，妥善保存备份文件。</strong><a href="/?practice=1">进入全览数学后，点「学情」→「导出备份」</a></p></div></details>
 <details name="faq"><summary><span><span class="faq-number">03</span>适合谁？</span><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary><div class="faq-answer"><p>适合需要进行小学数学基础练习的一至六年级孩子，也适合家长陪伴使用。进入全览数学后，可以根据当前学习进度选择年级和题型。</p></div></details>
         </div>

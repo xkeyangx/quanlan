@@ -78,10 +78,17 @@ export function videoForTopic(topicId: string): LessonVideo | undefined {
  *  （见 scripts/sync-app-to-site.mjs），所以视频在生产站的真实路径是
  *  /app/videos/…，不是 /videos/…；写成根路径会在生产站 404。 */
 export function videoUrl(video: LessonVideo): string {
-  return `/app/videos/${video.file}`;
+  return embeddedMedia(video.file) ?? `/app/videos/${video.file}`;
 }
 
 /** 封面帧：从视频第 1 秒截取，540 宽，随视频一起部署。 */
 export function videoPoster(video: LessonVideo): string {
-  return `/app/videos/${video.file.replace(/\.mp4$/, ".jpg")}`;
+  return embeddedMedia(video.file.replace(/\.mp4$/, ".jpg")) ?? `/app/videos/${video.file.replace(/\.mp4$/, ".jpg")}`;
+}
+
+/** Only a standalone file preview may supply packed media. Keep the HTTP path untouched. */
+function embeddedMedia(file: string): string | undefined {
+  if (typeof document === "undefined" || document.location.protocol !== "file:") return;
+  const payload = document.getElementById(file)?.textContent;
+  return payload?.startsWith("data:") ? payload : undefined;
 }

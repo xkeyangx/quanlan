@@ -42,3 +42,54 @@
 .ddiv .dec-row{flex-wrap:wrap;justify-content:center;max-width:100%}
 .ddiv .dec-answer{max-width:100%;overflow-wrap:anywhere}
 @media (max-width: 520px){.ddiv .dec-row{font-size:18px;gap:8px}.ddiv .dec-card{min-width:48px;padding:6px 10px}.ddiv-rows li{font-size:13px;gap:8px}}
+
+.lesson-directory-title{font-size:clamp(24px,3vw,32px);line-height:1.2;font-weight:720;margin:0 0 14px}
+.classroom .class-picker{padding:12px 14px;gap:6px}
+.book-options summary{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;cursor:pointer;list-style:none;font-size:14px}
+.book-options summary b{font-weight:550;text-decoration:underline;text-underline-offset:4px;color:#245448}
+.book-options[open] .class-row{margin-top:12px}
+.book-options select{min-width:0;max-width:100%}
+.book-options .class-note{margin-top:14px}
+.math-units .unit-summary{display:grid;gap:3px;flex:1;min-width:min(100%,180px)}
+.math-units .unit-summary strong{font-size:16px}
+.math-units .unit-summary small:empty{display:none}
+.math-units .class-unit .class-unit-actions{display:flex;min-width:0;gap:6px}
+.math-units .class-open{white-space:normal;line-height:1.3}
+.lesson-topics summary{min-height:44px;display:flex;align-items:center;cursor:pointer;text-decoration:underline}
+.watch-now{display:flex;align-items:center;gap:16px;width:100%;padding:14px 18px;margin:14px 0 0;text-align:left;color:#143e32;background:linear-gradient(100deg,#ffedb5,#fffbec);border-radius:16px;border:1px solid #ead397}
+.watch-now:focus-visible,.lesson-spotlight button:focus-visible{outline:3px solid #206245;outline-offset:3px}
+.watch-now svg{border-radius:50%;background:#285847;color:#fff;padding:12px;width:44px;height:44px;flex:none}
+.watch-now strong{display:block;font-size:18px}.watch-now small{font-size:14px}
+.lesson-spotlight{margin:auto;padding:16px;background:#f7f8ef;border:1px solid #d8dfd1;border-radius:18px;max-width:min(96vw,480px);width:100%;max-height:94dvh;overflow:auto;color:#203f32}
+.lesson-spotlight::backdrop{background:#0c251cd6}
+.lesson-actions{display:flex;gap:6px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.lesson-actions .quiz-start{margin:0;width:auto;min-height:44px;padding:0 14px;font-size:14px}
+.lesson-actions .back-button{font-size:14px}
+.lesson-spotlight header{position:sticky;top:0;z-index:1;background:#f7f8ef;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:20px}
+.lesson-spotlight header button{display:grid;place-content:center;width:44px;height:44px;border-radius:12px;background:#fff}
+.lesson-spotlight video{display:block;width:auto;max-width:100%;height:min(58dvh,610px);max-height:calc(100vw * 1.43);aspect-ratio:9/16;margin:8px auto 16px;background:#101b19;border-radius:12px}
+.lesson-spotlight p,.lesson-spotlight legend{font-size:16px;line-height:1.6}
+.fraction-check{padding:14px 12px;border-radius:14px;border:1px solid #ccd9c5;background:white}
+.fraction-check div{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fraction-check button{flex:1;min-height:46px;background:#ebf3e6;border-radius:10px;color:#203f32;font-weight:650}
+.fraction-check button[aria-pressed=true]{background:#194838;color:#fff}
+.fraction-check [role=status]{margin-top:12px}
+.fraction-check svg{width:100%;height:auto;max-width:280px}
+@media(max-width:640px){
+ .math-units .class-unit{gap:8px}
+ .math-units .unit-summary{flex:1 0 100%}
+ .math-units .unit-summary small{font-size:13px}
+ .lesson-spotlight{padding:10px}
+ .lesson-head{margin:8px 0 12px}
+ .lesson-head h1{font-size:21px}
+}
+
+@media (max-height:740px) and (orientation:portrait) {
+ .lesson-spotlight video{height:min(50dvh,358px);margin:4px auto 10px}
+ .fraction-check{padding:10px}
+ .fraction-check p{line-height:1.45}
+}
+
+.fraction-check .transfer-feedback{display:block;scroll-margin-block:50px 10px;margin:0}
+.fraction-check [role=status]:empty{margin:0}
+.fraction-check .transfer-feedback svg{display:block;margin:6px auto 0}

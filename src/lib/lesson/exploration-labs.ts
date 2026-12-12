@@ -1,4 +1,4 @@
-export const labIDs = ["shape", "privacy", "check", "sample", "next", "float", "heat", "contour"] as const;
+export const labIDs = ["shape", "privacy", "check", "sample", "next", "float", "heat", "contour", "parity", "turtle"] as const;
 export type LabId = typeof labIDs[number];
 export type Shape = "三角形" | "正方形" | "圆形";
 export type Color = "红" | "蓝";
