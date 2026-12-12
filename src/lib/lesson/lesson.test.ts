@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { DEMO_LIST, DEMOS, defaultParams, lessonScript, addSub, groupShare, fraction, perimeterArea, angleKind, law, decimalMul, balance, circle, cylinder, shadow, circuit, pendulum, magnet, normalizeParams } from "./demos.ts";
+import { DEMO_LIST, DEMOS, defaultParams, displayParam, lessonScript, addSub, groupShare, fraction, perimeterArea, angleKind, law, decimalMul, balance, circle, cylinder, shadow, circuit, pendulum, magnet, normalizeParams } from "./demos.ts";
 import { boardAt, initialPlayer, reducePlayer, sceneAt, type PlayerState } from "./timeline.ts";
 import { parseScene, validateScene } from "./scene.ts";
 import { makePractice, verifyPractice, checkAnswer, normalizeAnswer } from "./practice.ts";
@@ -96,6 +96,45 @@ describe("参数联动的真实计算", () => {
   it("四年级角和运算定律", () => {
     assert.equal(angleKind(45), "锐角"); assert.equal(angleKind(90), "直角"); assert.equal(angleKind(135), "钝角"); assert.equal(angleKind(180), "平角");
     for (let a = 1; a <= 9; a++) for (let b = 1; b <= 9; b++) for (let c = 1; c <= 9; c++) assert.ok(law({ a, b, c }).equal);
+  });
+  it("五年级小数乘法：题面和调节器保留十分位，积先定位再化简", () => {
+    const [left, right] = DEMOS["decimal-mul"].params;
+    for (let a = 1; a <= 99; a++) for (let b = 1; b <= 99; b++) {
+      const r = decimalMul({ a, b });
+      assert.equal(r.aText, (a / 10).toFixed(1));
+      assert.equal(r.bText, (b / 10).toFixed(1));
+      assert.equal(displayParam(left, a), r.aText);
+      assert.equal(displayParam(right, b), r.bText);
+      assert.equal(r.raw, (a * b / 100).toFixed(2));
+      assert.equal(r.product, String(a * b / 100));
+    }
+    // 非本课的调节器仍按原样去掉末尾的 0。
+    assert.equal(displayParam(DEMOS["decimal-div"].params[0], 20), "2");
+  });
+  it("五年级小数乘法：解析区分点小数点与化简，错位时提示，等值答案仍算对", () => {
+    for (const [level, seed, prompt, raw, answer, wrong] of [
+      [2, 1222, "2.0 × 0.3 = ?", "0.60", "0.6", "6"],
+      [3, 1485, "2.0 × 3.0 = ?", "6.00", "6", "60"],
+      [2, 355, "1.2 × 0.5 = ?", "0.60", "0.6", "6"],
+    ] as const) {
+      const q = makePractice("decimal-mul", 5, level, mulberry32(seed), seed);
+      assert.equal(q.prompt, prompt);
+      assert.equal(q.answer, answer);
+      assert.ok(q.steps[1].includes(raw));
+      assert.ok(q.steps[2].includes(answer));
+      assert.ok(checkAnswer(q, raw).ok && checkAnswer(q, answer).ok);
+      assert.equal(checkAnswer(q, wrong).ok, false);
+      assert.match(checkAnswer(q, wrong).hint ?? "", /2 位小数/);
+    }
+  });
+  it("五年级小数乘法：老师演示到最后一步才揭晓结果，回退则重新遮住", () => {
+    for (const variant of [0, 1, 2]) {
+      const steps = lessonScript("decimal-mul", { a: 20, b: 30 }, 5, variant);
+      const end = reducePlayer(steps, initialPlayer(), { type: "showAll" });
+      assert.equal(sceneAt(steps, end.index).reveal, 5);
+      const prev = reducePlayer(steps, end, { type: "prev" });
+      assert.equal(sceneAt(steps, prev.index).reveal, 4);
+    }
   });
   it("五年级小数乘法和方程", () => {
     assert.equal(decimalMul({ a: 12, b: 5 }).product, "0.6");

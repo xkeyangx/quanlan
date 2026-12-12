@@ -24,6 +24,8 @@ export type ParamSpec = {
   max: number;
   /** 所有参数都是整数；display = value / scale */
   scale?: number;
+  /** 讲解小数位时，调节器与算式都保留末尾 0。 */
+  keepZeros?: boolean;
   /** display = value × mul（例如原价以 10 元为一档） */
   mul?: number;
   unit?: string;
@@ -93,8 +95,8 @@ export const DEMOS: Record<DemoId, DemoDef> = {
     ] },
   "decimal-mul": { id: "decimal-mul", subject: "math", title: "小数乘小数", grades: [5], summary: "先把小数看成整数相乘，再数一数积有几位小数。",
     params: [
-      { key: "a", label: "第一个因数", min: 1, max: 99, scale: 10, default: 12 },
-      { key: "b", label: "第二个因数", min: 1, max: 99, scale: 10, default: 5 },
+      { key: "a", label: "第一个因数", min: 1, max: 99, scale: 10, keepZeros: true, default: 12 },
+      { key: "b", label: "第二个因数", min: 1, max: 99, scale: 10, keepZeros: true, default: 5 },
     ] },
   balance: { id: "balance", subject: "math", title: "天平与等式的性质", grades: [5], summary: "知道 x 是多少，代入算出左边有多重；两边同时加上或减去同样多，天平仍然平衡。（解方程到初中再系统学习）",
     params: [
@@ -272,7 +274,7 @@ export function defaultParams(id: DemoId): Params {
 
 export function displayParam(spec: ParamSpec, value: number): string {
   if (spec.options) return spec.options[value] ?? String(value);
-  const text = spec.scale ? fmtScaled(value, Math.round(Math.log10(spec.scale))) : spec.mul ? String(value * spec.mul) : String(value);
+  const text = spec.scale ? fmtScaled(value, Math.round(Math.log10(spec.scale)), spec.keepZeros) : spec.mul ? String(value * spec.mul) : String(value);
   return spec.unit ? `${text} ${spec.unit}` : text;
 }
 
