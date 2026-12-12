@@ -138,6 +138,16 @@ try {
   await app().getByRole('heading', { name: '分数乘法', exact: false }).waitFor();
   assertPracticeUrl(page, { lesson: 'fraction-mul', grade: '6' });
 
+  await page.goto(base + '/app/?lesson=fraction&grade=1');
+  await app().locator('.lesson-head h1').waitFor();
+  assert.equal(await app().locator('#grade').inputValue(), '3');
+  assert.match(await app().locator('.lesson-head .eyebrow').innerText(), /三年级/);
+  await app().getByRole('button', { name: '返回课程目录' }).click();
+  assert.match(await app().locator('.book-options summary').innerText(), /三年级/);
+  await page.goto(base + '/?practice=1&lesson=invalid&grade=4&view=labs');
+  await app().locator('[data-lab]').first().waitFor();
+  assert.equal(await app().locator('#grade').inputValue(), '4');
+  console.log('PASS conflicting lesson grade resolved consistently, invalid lesson preserved grade and experiment view');
   await page.goto(base + '/app/?lesson=decimal-div&grade=5');
   await page.waitForURL(url => url.pathname === '/' && url.searchParams.get('practice') === '1' && url.searchParams.get('lesson') === 'decimal-div');
   await app().getByRole('heading', { name: '小数除法', exact: false }).waitFor();

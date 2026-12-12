@@ -34,7 +34,7 @@ async function classroom(page) {
 
 test('统计实验让读屏继续读出原猜测，并提示重试', async t => {
   const page = await newPage(t);
-  await button(await classroom(page), 'AI 小实验').click();
+  await button(await classroom(page), '科学与 AI 实验').click();
   await button(page, /会偏心的统计员/).click();
   await button(page, '足球').click();
   await button(page, '补上跳绳组的票').click();
@@ -55,7 +55,7 @@ for (const [id, title, wrong, right, sliderKey, badge] of [
 ]) {
   test(`${id} 实验完成观察且选对才发徽章`, async t => {
     const page = await newPage(t);
-    await button(await classroom(page), '科学').click();
+    await button(await classroom(page), '科学与 AI 实验').click();
     if (id === 'heat') await button(page, title).getByText(/比一比金属棒和木棒谁传热快/).waitFor();
     await button(page, title).click();
     await button(page, wrong).click();

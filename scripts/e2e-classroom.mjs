@@ -17,8 +17,10 @@ try {
   await page.goto(BASE);
   await page.getByRole('button', { name: '课堂' }).first().click();
   await page.getByRole('heading', { name: '互动课堂' }).waitFor();
+  if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
   for (const g of ['一年级','二年级','三年级','四年级','五年级','六年级']) await page.getByRole('group', { name: '年级' }).getByRole('button', { name: g }).waitFor();
   ok('年级 1—6 与上下册、学科、教材可选');
+  if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
   await page.getByRole('group', { name: '年级' }).getByRole('button', { name: '三年级' }).click();
   await page.screenshot({ path: `${out}/class-desktop.png`, fullPage: true });
   // 教材切换：未录入版本不显示课程
@@ -72,6 +74,7 @@ try {
   ok('“完整过程”一次显示全部步骤');
   // 一年级拖苹果
   await page.getByRole('button', { name: '返回课程目录' }).click();
+  if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
   await page.getByRole('group', { name: '年级' }).getByRole('button', { name: '一年级' }).click();
   await page.locator('li').filter({ has: page.locator('strong', { hasText: '5 以内数的认识和加、减法' }) }).getByRole('button', { name: '上课' }).click();
   await page.getByRole('button', { name: '让我自己试试' }).first().click();
@@ -88,6 +91,7 @@ try {
   ok('一年级：拖动 2 个苹果到左盘后显示 3 + 2 = 5');
   // 二年级平均分
   await page.getByRole('button', { name: '返回课程目录' }).click();
+  if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
   await page.getByRole('group', { name: '年级' }).getByRole('button', { name: '二年级' }).click();
   await page.getByRole('group', { name: '学期' }).getByRole('button', { name: '下册' }).click();
   await page.locator('li').filter({ has: page.locator('strong', { hasText: '有余数的除法' }) }).getByRole('button', { name: '上课' }).click();
@@ -100,6 +104,7 @@ try {
   ok('二年级：14 块分给 4 人，逐轮分完得到 3……2');
   // 四年级量角
   await page.getByRole('button', { name: '返回课程目录' }).click();
+  if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
   await page.getByRole('group', { name: '年级' }).getByRole('button', { name: '四年级' }).click();
   await page.getByRole('group', { name: '学期' }).getByRole('button', { name: '上册' }).click();
   await page.locator('li').filter({ has: page.locator('strong', { hasText: '角的度量' }) }).getByRole('button', { name: '上课' }).click();
@@ -114,6 +119,7 @@ try {
   ok(`四年级：拖动角的一边到正上方，读数 ${angleText}`);
   // 五年级：新教材的等式性质（不再解方程）
   await page.getByRole('button', { name: '返回课程目录' }).click();
+  if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
   await page.getByRole('group', { name: '年级' }).getByRole('button', { name: '五年级' }).click();
   await page.locator('li').filter({ has: page.locator('strong', { hasText: '用字母表示数和数量关系' }) }).getByRole('button', { name: '上课' }).click();
   for (let i = 1; i <= 5; i++) { await page.getByRole('button', { name: new RegExp(`^第 ${i} 步`) }).click(); }
@@ -133,6 +139,7 @@ try {
   ok(`五年级：红 7 白 3 真随机摸 100 次，红 ${mm[2]} 次、白 ${mm[3]} 次`);
   // 新教材目录核对
   await page.getByRole('button', { name: '返回课程目录' }).click();
+  if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
   await page.getByRole('group', { name: '年级' }).getByRole('button', { name: '六年级' }).click();
   const six = await page.locator('.class-units').innerText();
   for (const t of ['确定位置', '生活中的负数', '鸽巢问题']) assert.ok(six.includes(t), t);
@@ -153,6 +160,7 @@ try {
   await page.screenshot({ path: `${out}/circle-desktop.png`, fullPage: true });
   // 科学：电路
   await page.getByRole('button', { name: '返回课程目录' }).click();
+  if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
   await page.getByRole('group', { name: '年级' }).getByRole('button', { name: '四年级' }).click();
   await page.getByRole('group', { name: '学期' }).getByRole('button', { name: '下册' }).click();
   await page.getByRole('group', { name: '学科' }).getByRole('button', { name: '科学' }).click();
@@ -183,6 +191,7 @@ try {
   ok('四年级科学：钢尺伸出 6 厘米，显示音调高');
   await page.screenshot({ path: `${out}/sound-desktop.png`, fullPage: true });
   await page.getByRole('button', { name: '返回课程目录' }).click();
+  if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
   await page.getByRole('group', { name: '年级' }).getByRole('button', { name: '六年级' }).click();
   await page.locator('li').filter({ has: page.locator('strong', { hasText: '杠杆' }) }).getByRole('button', { name: '上课' }).click();
   await page.getByRole('button', { name: '让我自己试试' }).first().click();
@@ -205,6 +214,7 @@ try {
   // 二年级下：拖动分针认识时间
   await page.getByRole('button', { name: '返回课程目录' }).click();
   await page.getByRole('group', { name: '学科' }).getByRole('button', { name: '数学' }).click();
+  if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
   await page.getByRole('group', { name: '年级' }).getByRole('button', { name: '二年级' }).click();
   await page.getByRole('group', { name: '学期' }).getByRole('button', { name: '下册' }).click();
   await page.locator('li').filter({ has: page.locator('strong', { hasText: '时间在哪里' }) }).getByRole('button', { name: '上课' }).click();
@@ -259,6 +269,9 @@ try {
   await page.getByRole('button', { name: '题库' }).first().click();
   await page.getByText('按知识点练').first().waitFor();
   await page.getByRole('button', { name: '课堂' }).first().click();
+  // 二年级时钟练习结束后，明确回到三年级；原理解实验室仅在三年级显示。
+  if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
+  await page.getByRole('group', { name: '年级' }).getByRole('button', { name: '三年级' }).click();
   await page.getByRole('button', { name: '进入理解实验室' }).click();
   await page.getByText('数学，自己想明白。').waitFor();
   assert.equal(await page.locator('.nav-item.is-active').first().innerText(), '课堂');
@@ -268,6 +281,8 @@ try {
   m.on('pageerror', (e) => errors.push(String(e))); m.on('response', (r) => { if (r.status() >= 400) console.log('HTTP', r.status(), r.url()); });
   await m.goto(BASE);
   await m.getByRole('button', { name: '课堂' }).first().click();
+  await m.locator('.book-options > summary').waitFor();
+  if (await m.locator('.book-options:not([open])').count()) await m.locator('.book-options > summary').click();
   await m.getByRole('group', { name: '年级' }).getByRole('button', { name: '六年级' }).click();
   await m.getByRole('group', { name: '学期' }).getByRole('button', { name: '下册' }).click();
   await m.screenshot({ path: `${out}/class-mobile.png`, fullPage: true });

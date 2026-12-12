@@ -33,7 +33,7 @@ try {
   assert.ok(splitReport.includes('备份里不含家长口令。恢复时会保留本机的愿望、家长口令和点数。'));
   assert.ok(splitReport.includes('首答正确率 67%（2/3 题）'));
   assert.ok(splitReport.includes('巩固正确率 100%（1/1 题）'));
-  useMath.getState().startDaily(); render('准备');
+  useMath.getState().startDaily(); render('每日一练'); // 日练直达，取消与正式题目无关的倒计时。
   useMath.getState().startDuel(); render('和电脑练一练');
   useMath.getState().tickDuel(60); render('平手');
   // The redesign must not hide older wrong items or imply a perfect empty report.

@@ -3,7 +3,7 @@ import { ConfirmAction } from "@/components/ui/confirm-action";
 import { Learning } from "./learning";
 import { Classroom } from "./screens";
 import { unitById } from "@/lib/math/units";
-import { lessonFromSearch, requestLesson } from "@/lib/lesson/today";
+import { lessonFromSearch, requestLesson, requestLabs } from "@/lib/lesson/today";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { shouldPublishTimer } from "@/lib/math/timer";
 import { ArrowLeft, ArrowRight, CheckCircle2, ChevronLeft, Lightbulb, Star, Timer, Volume2, X } from "lucide-react";
@@ -33,13 +33,19 @@ export function Game() {
     let mounted = true;
     const start = () => {
       if (!mounted) return;
-      applyEntryGrade(window.location.search, window.location.hash);
       // 主站或分享链接可以直达某节课：?lesson=fraction-mul&grade=6
       const link = lessonFromSearch(window.location.search);
+      // 合法课程的适用年级优先；无效课程仍尊重用户明确选的年级和入口。
+      applyEntryGrade(link ? "?grade=" + link.grade : window.location.search, link ? "" : window.location.hash);
       if (link) {
         requestLesson(link.demo, link.grade, "推荐课");
         useMath.getState().go("class");
         window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+      } else {
+        const view = new URLSearchParams(window.location.search).get("view");
+        if (view === "labs") requestLabs();
+        if (view === "family") useMath.getState().go("report");
+        else if (view === "class" || view === "labs" || import.meta.env.VITE_EXPERIMENT_PREVIEW === "1") useMath.getState().go("class");
       }
     };
     const ready = hydrate();
@@ -143,7 +149,7 @@ function Play() {
   const sprintRemain = useMath((s) => s.sprintRemain);
   const tickSprint = useMath((s) => s.tickSprint);
   const [draft, setDraft] = useState("");
-  const [countIn, setCountIn] = useState(3);
+  const [countIn, setCountIn] = useState(session?.kind === "daily" ? 0 : 3);
 
   const q = session?.questions[session.index];
   const feedback = session?.feedback ?? null;
@@ -151,8 +157,8 @@ function Play() {
   useCoarseClock(isSprint && countIn === 0, tickSprint, () => useMath.getState().sprintRemain);
 
   useEffect(() => {
-    setCountIn(isSprint ? 0 : 3);
-  }, [session?.startedAt, isSprint]);
+    setCountIn(isSprint || session?.kind === "daily" ? 0 : 3);
+  }, [session?.startedAt, session?.kind, isSprint]);
 
   useEffect(() => {
     if (countIn <= 0) return;

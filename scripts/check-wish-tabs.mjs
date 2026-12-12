@@ -47,6 +47,7 @@ async function openContext(browser, base, save, noLocks) {
     const page = await context.newPage();
     page.setDefaultTimeout(15000);
     await page.goto(base);
+    await page.getByText('我的进步与心愿', { exact: true }).click();
     await page.getByRole('heading', { name: '愿望' }).waitFor();
     return page;
   };

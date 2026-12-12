@@ -72,7 +72,10 @@ function GradePicker() {
   const setGrade = useMath((s) => s.setGrade);
   return <div className="grade-picker">
     <label htmlFor="grade">练习年级</label>
-    <div className="relative"><select id="grade" value={grade} onChange={(e) => { const grade = Number(e.target.value) as Grade; track("grade_select", grade); setGrade(grade); }}>
+    <div className="relative"><select id="grade" value={grade} onChange={(e) => { const grade = Number(e.target.value) as Grade; track("grade_select", grade);
+      const app = useMath.getState();
+      if (app.screen === "class") { app.setGradeQuiet(grade); app.go("class"); }
+      else setGrade(grade); }}>
       {([1, 2, 3, 4, 5, 6] as const).map((g) => <option key={g} value={g}>{GRADE_LABEL[g]}</option>)}
     </select><ChevronDown size={14} aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" /></div>
   </div>;

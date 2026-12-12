@@ -108,9 +108,9 @@ try {
   await app.locator('#plan-title').waitFor();
   assert.equal(await app.locator('.question-prompt').count(), 0);
   console.log('PASS: 弹层 Esc/遮罩/安全 Enter 取消，Tab 循环与焦点恢复，确认后结束，无原生 dialog');
-  assert.match(await app.locator('.hero-kicker').innerText(), /今日计划 · 还差 2 个学习步骤/);
+  assert.match(await app.locator('.hero-kicker').innerText(), /无到期错题/);
   await page.screenshot({ animations: 'disabled', path: 'reports/fix3-shots/plan-unit-390.png' });
-  console.log('PASS: 今日计划还差 2 个学习步骤，390px 无溢出');
+  console.log('PASS: 无到期错题时不虚记进度，390px 无溢出');
   await app.getByRole('button', { name: '90 秒小挑战' }).click();
   await app.locator('.question-prompt').waitFor();
   await app.getByRole('button', { name: '结束练习', exact: true }).click();

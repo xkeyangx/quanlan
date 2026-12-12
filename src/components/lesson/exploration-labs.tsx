@@ -5,14 +5,20 @@ import { safeLocalStorage } from "@/lib/safe-storage";
 import type { Grade } from "@/lib/math/types";
 import "./exploration-labs.css";
 
-const aiLabs = [
+import { StoryPanel, Mountain } from "./lab-stories";
+import { Turtle, Parity } from "./field-experiments";
+import "./field-labs.css";
+
+export const aiLabs = [
   { id: "shape", title: "图形小教练", ages: "一至三年级", caption: "教小机器人认识形状，再看看它会认错哪张。", badge: "图形小教练" },
   { id: "privacy", title: "秘密不能说", ages: "一至四年级", caption: "把计划卡分一分，个人资料要收好。", badge: "隐私小卫士" },
   { id: "check", title: "小纠察队", ages: "三至六年级", caption: "找出讲解里的错误，由你来判断。", badge: "最终裁判" },
   { id: "sample", title: "会偏心的统计员", ages: "三至五年级", caption: "补上漏掉的票，看看统计结果怎么变。", badge: "火眼金睛" },
   { id: "next", title: "下一个是什么", ages: "四至六年级", caption: "比一比，出现次数和排列规律谁更管用。", badge: "会看可能性" },
+  { id: "parity", title: "谁学会了认偶数？", ages: "五至六年级", caption: "样例全对，换个数还能认对吗？", badge: "反例侦探" },
+  { id: "turtle", title: "海龟搜寻队", ages: "四至六年级", caption: "同一组图片，换条提醒线，误报会变吗？", badge: "海龟观察员" },
 ] as const;
-const scienceLabs = [
+export const scienceLabs = [
   { id: "float", title: "谁会浮在水面", grades: [1, 2, 3], ages: "一至三年级", caption: "先猜，再观察软木、泡沫和玻璃珠。", badge: "浮沉观察员" },
   { id: "heat", title: "热沿哪条路走得快", grades: [4, 5, 6], ages: "四至六年级", caption: "比一比金属棒和木棒谁传热快。", badge: "热传导观察员" },
   { id: "contour", title: "给小山画地图", grades: [5, 6], ages: "五至六年级拓展", caption: "调高水平面，观察同一高度的线怎样变。", badge: "地形观察员" },
@@ -24,7 +30,7 @@ export function ExplorationLabs({ active, onSelect, grade, kind }: Props & { kin
   const [badges, setBadges] = useState(() => readLabBadges(safeLocalStorage()));
   const opener = useRef<HTMLButtonElement | null>(null);
   const back = useRef<HTMLButtonElement>(null);
-  const catalog = kind === "ai" ? aiLabs : scienceLabs.filter(lab => lab.grades.some(n => n === grade));
+  const catalog = kind === "ai" ? aiLabs : [...scienceLabs].sort((a, b) => Number(b.grades.some(n => n === grade)) - Number(a.grades.some(n => n === grade)));
   const game = catalog.find(lab => lab.id === active);
   const [attempt, setAttempt] = useState(0);
   const [complete, setComplete] = useState(false);
@@ -39,6 +45,7 @@ export function ExplorationLabs({ active, onSelect, grade, kind }: Props & { kin
     <button ref={back} className="explore-back" type="button" onClick={() => onSelect(null)}><ArrowLeft size={18} />返回实验目录</button>
     <header className="explore-head"><p>{kind === "ai" ? "AI 小实验" : "科学拓展"} · {game.ages}</p><h1>{game.title}</h1><span>{game.caption}</span></header>
     <div className="explore-work" key={`${game.id}-${attempt}`}>
+      {kind === "ai" && <StoryPanel id={game.id} />}
       <LabActivity id={game.id} onComplete={() => {
         setComplete(true);
         const saved = saveLabBadge(safeLocalStorage(), game.id);
@@ -53,9 +60,9 @@ export function ExplorationLabs({ active, onSelect, grade, kind }: Props & { kin
   return <section className="explore-page explore-catalog" aria-label={kind === "ai" ? "AI 小实验目录" : "科学拓展目录"}>
     <header className="explore-head">
       <h2>{kind === "ai" ? "AI 小实验" : "科学拓展"}</h2>
-      <span>{kind === "ai" ? "用道具卡和规则做模拟。进度只存在本机，建议家长陪同。" : "先猜，再验证。这里是拓展模拟，与教材册次分开。"} </span>
+      <span>{kind === "ai" ? "先动手，再看四步动画。这里用预设规则模拟，徽章只存本机。" : "先猜，再验证。这里是拓展模拟，与教材册次分开。"} </span>
     </header>
-    <ul>{catalog.map(lab => <li key={lab.id}><button type="button" onClick={event => {
+    <ul>{catalog.map(lab => <li key={lab.id}><button data-lab={lab.id} type="button" onClick={event => {
       opener.current = event.currentTarget;
       onSelect(lab.id);
       window.scrollTo({ top: 0, behavior: "instant" });
@@ -144,7 +151,7 @@ function ShapeLab({ onComplete }: Done) {
     {results && <div className="explore-section" aria-live="polite">
       <div className="explore-score"><strong>认对 {score} / 3 张</strong><progress max={3} value={score} /></div>
       <ul className="explore-answers">{shapeTests.map((card, i) => <li key={card.id}><ShapeMark {...card} /><span>{card.color}色{card.shape}<small>它猜：{results[i] ?? "还不会猜"}{results[i] === card.shape ? " · 对了" : " · 猜错了"}</small></span></li>)}</ul>
-      <p>{won ? "给它的例子不一样，它的判断也会变。例子要多样，标签要标对。" : "试试加上不同颜色的三角形，再检查红色圆形的标签。"}</p>
+      <p>{won ? "例子要多样，标签要标对。它已经见过这三张卡，还要换新卡，才知道它对新图形认得怎么样。" : "试试加上不同颜色的三角形，再检查红色圆形的标签。"}</p>
     </div>}
   </>;
 }
@@ -362,7 +369,8 @@ function ContourLab({ onComplete }: Done) {
     <div className="explore-options">{["变大", "变小", "不变"].map(x => <Choice key={x} pressed={guess === x} disabled={result === "complete"} onClick={() => setGuess(x)}>{x}</Choice>)}</div>
     {guess && <>
       <label className="explore-slider">调节水平面高度<input type="range" min="1" max="3" value={level} onChange={e => { setLevel(Number(e.target.value)); setTouched(true); }} /></label>
-      <div className="contour-views">
+      <Mountain level={level} />
+      <details className="cone-more"><summary>对照侧面图与等高线</summary><div className="contour-views">
         <figure><svg viewBox="0 0 160 160" role="img" aria-label={`侧面图，第 ${level} 层水平切线`}>
           <path d="M22 142 80 42 138 142Z" fill="#e0e9d7" stroke="#375a46" strokeWidth="2" />
           <path d={`M${80 - half} ${height} H${80 + half}`} stroke="#b76634" strokeWidth="4" />
@@ -371,7 +379,7 @@ function ContourLab({ onComplete }: Done) {
           {[1, 2, 3].map(i => <circle key={i} cx="80" cy="80" r={58 * (100 - 25 * i) / 100} fill="none" stroke="#6b8a72" />)}
           <circle cx="80" cy="80" r={half} fill="none" stroke="#b76634" strokeWidth="4" />
         </svg><figcaption>俯视 · 同一圈高度相同</figcaption></figure>
-      </div>
+      </div></details>
     </>}
     {touched && result !== "complete" && <button className="explore-primary" type="button" onClick={record}>记录观察</button>}
     <p role="status">{result === "retry" ? "再看看水平面调高时，圆怎么变。选一选，再记录。" : result === "complete" ? "这座小山越往上越窄，圆就越小。把同一高度的点连起来，从上面看就是一条等高线。" : ""}</p>
@@ -379,7 +387,7 @@ function ContourLab({ onComplete }: Done) {
 }
 
 function LabActivity({ id, onComplete }: Done & { id: LabId }) {
-  const components = { shape: ShapeLab, privacy: PrivacyLab, check: InspectionLab, sample: SampleLab, next: NextLab, float: FloatLab, heat: HeatLab, contour: ContourLab };
+  const components = { shape: ShapeLab, privacy: PrivacyLab, check: InspectionLab, sample: SampleLab, next: NextLab, float: FloatLab, heat: HeatLab, contour: ContourLab, parity: Parity, turtle: Turtle };
   const Content = components[id];
   return <Content onComplete={onComplete} />;
 }

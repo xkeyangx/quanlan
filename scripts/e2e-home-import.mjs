@@ -40,10 +40,11 @@ try {
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript(() => { window.__said = []; const ss = window.speechSynthesis; if (ss) { ss.speak = (u) => window.__said.push(u.text); ss.cancel = () => {}; } });
   await page.goto(BASE);
-  await page.getByRole('heading', { name: '今天的学习计划' }).waitFor();
-  assert.ok(await page.getByRole('img', { name: /今日计划完成 \d\/3/ }).isVisible());
-  for (const t of ['上一节互动课', '完成每日练习']) await page.locator('.plan-step', { hasText: t }).waitFor();
-  ok('首页显示今日学习计划三步与完成进度环');
+  await page.getByRole('heading', { name: '每日一练' }).waitFor();
+  assert.ok(await page.getByText(/无到期错题/).isVisible());
+  for (const t of ['找课', '做实验', '完成每日练习']) await page.getByRole('button', { name: t }).first().waitFor();
+  ok('首页呈现日练和选课入口，不预记空复习为完成');
+  await page.locator('.home-more summary').first().click();
   await page.screenshot({ path: `${out}/home-desktop.png`, fullPage: true });
   const pickTitle = (await page.locator('.pick-science strong').innerText()).trim();
   await page.locator('.pick-science').click();
@@ -57,7 +58,9 @@ try {
   await page.getByRole('button', { name: '返回课程目录' }).click();
   await page.getByRole('heading', { name: '互动课堂' }).waitFor();
   ok('从推荐课返回课程目录正常');
+  await page.getByRole('button', { name: '数学', exact: true }).click();
   // v0.11 新演示：凑十法、条形统计图、多边形面积
+  if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
   await page.getByRole('group', { name: '年级' }).getByRole('button', { name: '一年级' }).click();
   await page.locator('li', { hasText: '20 以内的进位加法' }).getByRole('button', { name: '上课' }).first().click();
   await page.getByRole('heading', { name: '凑十法：20 以内进位加法' }).waitFor();
@@ -66,6 +69,7 @@ try {
   await page.locator('.stage text', { hasText: '10 + 4 = 14' }).waitFor();
   ok('凑十法：动手把 9+4 改成 9+5，画面显示 10 + 4 = 14');
   await page.getByRole('button', { name: '返回课程目录' }).click();
+  if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
   await page.getByRole('group', { name: '年级' }).getByRole('button', { name: '四年级' }).click();
   await page.locator('li', { hasText: '条形统计图' }).getByRole('button', { name: '上课' }).first().click();
   await page.getByRole('button', { name: '让我自己试试' }).first().click();
@@ -73,12 +77,14 @@ try {
   await page.locator('.stage text', { hasText: '相差 6 票' }).waitFor();
   ok('条形统计图：给葡萄加 1 票，相差从 7 票变为 6 票');
   await page.getByRole('button', { name: '返回课程目录' }).click();
+  if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
   await page.getByRole('group', { name: '年级' }).getByRole('button', { name: '五年级' }).click();
   await page.locator('li', { hasText: '多边形的面积' }).getByRole('button', { name: '上课' }).first().click();
   await page.getByRole('button', { name: '完整过程' }).click();
   await page.locator('.stage text', { hasText: 'S = 8 × 5 = 40 cm²' }).waitFor();
   ok('多边形面积：完整过程显示平行四边形剪拼与 S = 8 × 5 = 40 cm²');
   await page.getByRole('button', { name: '返回课程目录' }).click();
+  if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
   await page.getByRole('group', { name: '年级' }).getByRole('button', { name: '三年级' }).click();
   // 导入
   const fileInput = page.locator('.import-panel input[type=file]').first();
@@ -122,7 +128,7 @@ try {
   ok('首页“这一周”：读取本机记录，显示 12 题、答对 75%，今天的柱子高亮');
   const m = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await m.goto(BASE);
-  await m.getByRole('heading', { name: '今天的学习计划' }).waitFor();
+  await m.getByRole('heading', { name: '每日一练' }).waitFor();
   const overflow = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 1, `手机宽度不应横向溢出：${overflow}`);
   ok('手机 390px 宽首页无横向溢出');
