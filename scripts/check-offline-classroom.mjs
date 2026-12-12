@@ -14,6 +14,20 @@ const offlineHtml = await readFile('site/www.yanghat.cn/app/offline.html', 'utf8
 assert.doesNotMatch(offlineHtml, /classroom-[\w-]+\.js/, 'offline.html 不依赖外部课堂块');
 assert.doesNotMatch(offlineHtml, /<script\b[^>]*src="\.?\/?assets\//, 'offline.html 入口脚本已内嵌');
 
+// 首次打开题库就进入按需加载的计算专练，不依赖先打开课堂。
+async function checkDrill(root) {
+  await root.getByRole('button', { name: '题库' }).first().click();
+  await root.getByRole('button', { name: '计算专练' }).click();
+  await root.getByRole('button', { name: /开始专练/ }).click();
+  const quiz = root.getByRole('region', { name: '计算专练' });
+  await quiz.getByLabel('填写答案').fill('999999');
+  await quiz.getByRole('button', { name: '提交' }).click();
+  await quiz.getByText(/正确答案/).waitFor();
+  await quiz.getByRole('button', { name: '下一题' }).click();
+  await quiz.getByText(/第 2\/10 题/).waitFor();
+  await root.getByRole('button', { name: '首页', exact: true }).click();
+}
+
 const server = await homePreview();
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
@@ -31,19 +45,22 @@ try {
   await context.setOffline(true);
   await page.reload();
   await frame.getByText('练习年级', { exact: true }).waitFor();
+  await checkDrill(frame);
   await frame.getByRole('button', { name: '课堂' }).first().click();
   await frame.getByRole('heading', { name: '互动课堂' }).waitFor();
   await context.close();
   assert.deepEqual(errors, []);
-  console.log('PASS 在线首访后断网：刷新、进课堂正常（课堂块来自 SW 预缓存）');
+  console.log('PASS 在线首访后断网：刷新、专练答题、进课堂正常（课堂块来自 SW 预缓存）');
 
   const local = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const requests = [];
   const p2 = await local.newPage();
+  p2.on('pageerror', (e) => errors.push(e.message));
   p2.on('request', (r) => { if (!r.url().startsWith('file:') && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) requests.push(r.url()); });
   await local.route(/^https?:/, (route) => route.abort());
   await p2.goto(pathToFileURL(path.resolve('site/www.yanghat.cn/app/offline.html')).href);
   await p2.getByText('练习年级', { exact: true }).waitFor();
+  await checkDrill(p2);
   await p2.getByRole('button', { name: '课堂' }).first().click();
   await p2.getByRole('heading', { name: '互动课堂' }).waitFor();
   await p2.getByRole('button', { name: '首页', exact: true }).click();
@@ -74,6 +91,7 @@ try {
   assert.equal(JSON.parse(await save()).selectedGrade, 2);
   assert.equal(JSON.parse(await save()).archiveEpoch, 1);
   assert.deepEqual(requests, []);
+  assert.deepEqual(errors, []);
   await local.close();
-  console.log('PASS 离线单文件版 offline.html（file://）进入课堂、导出 V2、取消、确认恢复，全程无网络请求');
+  console.log('PASS 离线单文件版 offline.html（file://）专练答题、进入课堂、导出 V2、取消、确认恢复，全程无网络请求');
 } finally { await browser.close(); await server.close(); }

@@ -20,6 +20,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - name: Verify catalog, lessons and randomized questions
+        run: |
+          node quality/catalog.mjs web
+          node quality/lessons.mjs
+          node quality/sweep.mjs
       - run: npm run release
       - name: Check release artifacts
         run: git diff --exit-code -- site/

@@ -51,7 +51,7 @@ interface OwnVerify {
   per?: number | string;
   each?: number | string;
   /** area combo：组合图形的各部分；ratio_alloc：按比分配的份数 */
-  parts?: { shape: string; l?: number; w?: number; b?: number | string; h?: number | string; sign: number }[] | number[];
+  parts?: { shape: string; l?: number; w?: number; a?: number | string; b?: number | string; h?: number | string; sign: number }[] | number[];
   groups?: { label?: string; n?: number }[];
   ask?: string;
   terms?: (string | number)[];
@@ -327,10 +327,11 @@ export function explainOwnQuestion(q: OwnQuestion): string {
       if (v.shape === "tri") return v.b != null && v.h != null ? `${v.b}×${v.h}÷2＝${ans}` : "";
       if (v.shape === "trap") return v.a != null && v.b != null && v.h != null ? `（${v.a}＋${v.b}）×${v.h}÷2＝${ans}` : "";
       if (v.shape === "combo") {
-        const parts = (v.parts ?? []) as { shape: string; l?: number; w?: number; b?: number | string; h?: number | string; sign: number }[];
+        const parts = (v.parts ?? []) as { shape: string; l?: number; w?: number; a?: number | string; b?: number | string; h?: number | string; sign: number }[];
         if (parts.length === 0) return "";
         const strs = parts.map((p, i) => {
-          const s = p.shape === "tri" ? `${p.b}×${p.h}÷2` : `${p.l}×${p.w}`;
+          const s = p.shape === "trap" ? `（${p.a}＋${p.b}）×${p.h}÷2`
+            : p.shape === "tri" ? `${p.b}×${p.h}÷2` : `${p.l}×${p.w}`;
           return i === 0 ? s : p.sign < 0 ? `－${s}` : `＋${s}`;
         });
         return `${strs.join("")}＝${ans}`;

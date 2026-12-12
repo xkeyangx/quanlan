@@ -248,8 +248,9 @@ function consecutiveCarryAdd(rng: Rng, len: number): [number, number] {
 
 function consecutiveBorrowSub(rng: Rng): [number, number] {
   const a = rng.pick([200, 300, 400, 500, 600, 700, 800, 900, 1000, 2000, 3000, 4000, 5000]);
-  const b = rng.int(108, Math.min(a - 1, a === 500 ? 489 : a - 11));
-  return [a, b];
+  const b = rng.int(108, a - 11);
+  // 被减数以 00 结尾。减数个位非零时，个位和十位都必须退位。
+  return [a, b % 10 === 0 ? b - 1 : b];
 }
 
 function wan(level: number, rng: Rng): Question {
@@ -286,7 +287,7 @@ function wan(level: number, rng: Rng): Question {
       id,
       `${a} − ${b} = ?`,
       a - b,
-      `${a} − ${b} = ${a - b}。被减数有 0 时，要连续向前借。`,
+      `${a} − ${b} = ${a - b}。个位不够减，十位又是 0，要连续向前借。`,
       "int",
       "连续退位：借走以后这一位是 9，不要忘了减。",
     );

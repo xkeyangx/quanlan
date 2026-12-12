@@ -6,9 +6,8 @@ import { loadClassLog, type ClassLog } from "@/lib/lesson/class-log";
 import { loadActivity, weekSummary, type Activity } from "@/lib/activity";
 import type { DemoId } from "@/lib/lesson/demos";
 import { UnitProgress } from "./learning";
-import { ComposePanel, MicroGameRoom, PrintCards, RetryPanel, TaxonomyBank } from "./screens";
+import { CalcDrill, ComposePanel, MicroGameRoom, PrintCards, RetryPanel, TaxonomyBank } from "./screens";
 import { sortWrong } from "@/lib/math/compose";
-import { CalcDrill } from "@/components/lesson/calc-drill";
 import { ArrowRight, Calculator, Gamepad2, Printer, SlidersHorizontal, LibraryBig, ListChecks, BookOpen, FlaskConical, NotebookPen, Presentation, Check, ChevronRight, Download, Flame, Lightbulb, LockKeyhole, Map as MapIcon, RotateCcw, Search, Sparkles, Star, Target, Timer, Trophy, Zap, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CHAPTERS, GRADE_LABEL, LEVELS_PER_CHAPTER, chapterById, chaptersOfGrade } from "@/lib/math/chapters";
@@ -191,9 +190,10 @@ export function Map() {
         <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}><Icon size={17} aria-hidden="true" />{label}</button>
       )}
     </div>
-    {mode === "calc" ? <CalcDrill key={s.selectedGrade} grade={s.selectedGrade} /> : mode === "compose" || mode === "cards" ?
+    {mode === "calc" || mode === "compose" || mode === "cards" ?
       <Suspense fallback={<p className="bank-muted" role="status">正在加载…</p>}>
-        {mode === "compose" ? <ComposePanel key={s.selectedGrade} grade={s.selectedGrade} /> : <PrintCards key={s.selectedGrade} grade={s.selectedGrade} />}
+        {mode === "calc" ? <CalcDrill key={s.selectedGrade} grade={s.selectedGrade} /> :
+          mode === "compose" ? <ComposePanel key={s.selectedGrade} grade={s.selectedGrade} /> : <PrintCards key={s.selectedGrade} grade={s.selectedGrade} />}
       </Suspense> : mode === "taxonomy" || mode === "games" ?
       <Suspense fallback={<p className="bank-muted" role="status">正在加载…</p>}>
         {mode === "taxonomy" ? <TaxonomyBank key={s.selectedGrade} grade={s.selectedGrade} /> : <MicroGameRoom />}

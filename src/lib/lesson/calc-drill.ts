@@ -141,7 +141,8 @@ function makeOne(kind: CalcKind, rng: Rng): { prompt: string; answer: string } {
       // 同分母分数相加，和是最简真分数（分子和小于分母、互质）。
       let d = 5, n1 = 1, n2 = 2;
       for (let tries = 0; tries < 20; tries++) {
-        const dd = rng.int(2, 9), a = rng.int(1, dd - 1), b = rng.int(1, dd - 1 - a);
+        // 为第二个正分子预留至少 1，避免随机区间上下界反转。
+        const dd = rng.int(3, 9), a = rng.int(1, dd - 2), b = rng.int(1, dd - 1 - a);
         if (a + b < dd && gcd(a + b, dd) === 1) { d = dd; n1 = a; n2 = b; break; }
       }
       return { prompt: `${n1}/${d} + ${n2}/${d} = ?（写成最简分数）`, answer: `${n1 + n2}/${d}` };
