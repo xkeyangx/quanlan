@@ -163,7 +163,7 @@ try {
   if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();
   await page.getByRole('group', { name: '年级' }).getByRole('button', { name: '四年级' }).click();
   await page.getByRole('group', { name: '学期' }).getByRole('button', { name: '下册' }).click();
-  await page.getByRole('group', { name: '学科' }).getByRole('button', { name: '科学' }).click();
+  await page.getByRole('group', { name: '学科' }).getByRole('button', { name: 'AI 科学小实验', exact: true }).click();
   await page.locator('li').filter({ has: page.locator('strong', { hasText: '电路' }) }).getByRole('button', { name: '上课' }).click();
   await page.getByRole('group', { name: '坏掉的灯泡' }).getByRole('button', { name: '第 1 个' }).click();
   await page.getByRole('button', { name: /第 3 步/ }).click();

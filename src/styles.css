@@ -708,6 +708,7 @@ summary::-webkit-details-marker { display: none; }
 .quick-study{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));margin:16px 0}
 .quick-study button{justify-content:center;background:#fff6dd;color:#574118;border:1px solid #e8d6a2}
 .quick-study button+button{background:#e2f1f3;border-color:#bdd8dc;color:#214858}
+@media(max-width:400px){.quick-study{grid-template-columns:2fr 3fr;gap:8px}.quick-study button{gap:6px;padding-inline:6px}}
 .quick-study button:hover,.plan-step:hover{box-shadow:0 2px 8px #24443326}
 .home-more{border-top:1px solid #cddacb}
 .home-more>summary{justify-content:space-between;padding-inline:6px;color:#345a4a}

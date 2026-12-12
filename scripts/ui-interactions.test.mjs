@@ -32,9 +32,24 @@ async function classroom(page) {
   return page.getByRole('group', { name: '学科' });
 }
 
+test('课堂仅有数学和 AI 科学小实验两个学科入口，原分组都可进入', async t => {
+  const page = await newPage(t);
+  const subjects = await classroom(page);
+  await subjects.waitFor();
+  assert.deepEqual(await subjects.getByRole('button').allInnerTexts(), ['数学', 'AI 科学小实验']);
+  await button(subjects, 'AI 科学小实验').press('Enter');
+  await page.getByRole('heading', { name: 'AI 科学小实验', exact: true, level: 1 }).waitFor();
+  assert.equal(await button(subjects, 'AI 科学小实验').getAttribute('aria-pressed'), 'true');
+  for (const [group, count] of [['#field-ai [data-lab]', 7], ['#field-extra [data-lab]', 3], ['#field-course [data-course]', 11]]) {
+    assert.equal(await page.locator(group).count(), count, group);
+  }
+  await button(subjects, '数学').press('Space');
+  await page.getByRole('heading', { name: '互动课堂', exact: true }).waitFor();
+});
+
 test('统计实验让读屏继续读出原猜测，并提示重试', async t => {
   const page = await newPage(t);
-  await button(await classroom(page), '科学与 AI 实验').click();
+  await button(await classroom(page), 'AI 科学小实验').click();
   await button(page, /会偏心的统计员/).click();
   await button(page, '足球').click();
   await button(page, '补上跳绳组的票').click();
@@ -55,7 +70,7 @@ for (const [id, title, wrong, right, sliderKey, badge] of [
 ]) {
   test(`${id} 实验完成观察且选对才发徽章`, async t => {
     const page = await newPage(t);
-    await button(await classroom(page), '科学与 AI 实验').click();
+    await button(await classroom(page), 'AI 科学小实验').click();
     if (id === 'heat') await button(page, title).getByText(/比一比金属棒和木棒谁传热快/).waitFor();
     await button(page, title).click();
     await button(page, wrong).click();

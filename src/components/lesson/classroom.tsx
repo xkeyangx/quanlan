@@ -23,7 +23,7 @@ import { AiPanel, useAiConfig } from "./ai-panel";
 import { createAiRequests } from "@/lib/lesson/ai";
 import { loadClassLog, masteryOf, type ClassLog } from "@/lib/lesson/class-log";
 import { boardAt } from "@/lib/lesson/timeline";
-import { clearLabs, peekLabs, clearLesson, peekLesson } from "@/lib/lesson/today";
+import { clearLabs, peekLabs, LABS_TITLE, clearLesson, peekLesson } from "@/lib/lesson/today";
 import { Quiz, type QuizRecord } from "./quiz";
 import { TopicPractice } from "./topic-practice";
 import { courses } from "@/lib/lesson/field-labs";
@@ -130,10 +130,10 @@ export function Classroom() {
     setEditionId(editionsFor(s)[0].id);
   };
   return <div className="page-enter classroom">
-    <h1 className="lesson-directory-title">互动课堂</h1>
+    <h1 className="lesson-directory-title">{subject === "science" ? LABS_TITLE : "互动课堂"}</h1>
     <section className="class-picker" aria-label="选择课程">
       <div role="group" aria-label="学科" className="class-seg">{(["math", "science"] as const).map(s =>
-        <button key={s} type="button" aria-pressed={subject === s} onClick={() => chooseSubject(s)}>{s === "science" ? "科学与 AI 实验" : SUBJECT_LABEL[s]}</button>)}</div>
+        <button key={s} type="button" aria-pressed={subject === s} onClick={() => chooseSubject(s)}>{s === "science" ? LABS_TITLE : SUBJECT_LABEL[s]}</button>)}</div>
       <details className="book-options" open={filtersOpen} onToggle={e => setFiltersOpen(e.currentTarget.open)}>
         <summary><span>{GRADE_LABEL[grade]} · {term}册</span><b>{filtersOpen ? "收起选择" : subject === "math" ? "换年级 / 教材" : "换年级 / 学期"}</b></summary>
         <div className="class-row" role="group" aria-label="年级">{([1, 2, 3, 4, 5, 6] as Grade[]).map((g) => <button key={g} type="button" aria-pressed={grade === g} onClick={() => { track("grade_select", g); setGrade(g); setStoreGradeQuiet(g); }}>{GRADE_LABEL[g]}</button>)}</div>
