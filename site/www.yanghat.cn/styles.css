@@ -81,6 +81,10 @@ main>section+section{border-top:1px solid var(--line)}.lessons,.product-section,
 .all-grades summary::after{content:"＋"}.all-grades[open] summary::after{content:"−"}
 .hero .all-grades .grade-directory-links{margin-top:0}
 .hero .hero-note{margin-block:14px 10px}
+@media(max-width:480px){
+ .hero .hero-actions{display:grid;grid-template-columns:2fr 3fr}
+ .hero .hero-actions .button{grid-column:1/-1}
+}
 @media(max-width:400px){
  .hero .hero-actions .button{padding-inline:12px;gap:6px}
  .hero .path-link{padding:0 10px}

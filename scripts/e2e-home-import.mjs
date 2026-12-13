@@ -42,7 +42,7 @@ try {
   await page.goto(BASE);
   await page.getByRole('heading', { name: '每日一练' }).waitFor();
   assert.ok(await page.getByText(/无到期错题/).isVisible());
-  for (const t of ['找课', '做实验', '完成每日练习']) await page.getByRole('button', { name: t }).first().waitFor();
+  for (const t of ['找课', 'AI 科学小实验', '完成每日练习']) await page.getByRole('button', { name: t }).first().waitFor();
   ok('首页呈现日练和选课入口，不预记空复习为完成');
   await page.locator('.home-more summary').first().click();
   await page.screenshot({ path: `${out}/home-desktop.png`, fullPage: true });
@@ -56,8 +56,8 @@ try {
   assert.ok(said.length >= 2, `应朗读至少两句：${said.length}`);
   ok(`语音朗读：勾选后读出当前一步，点“下一步”读出新的一句（共 ${said.length} 句）`);
   await page.getByRole('button', { name: '返回课程目录' }).click();
-  await page.getByRole('heading', { name: '互动课堂' }).waitFor();
-  ok('从推荐课返回课程目录正常');
+  await page.getByRole('heading', { name: 'AI 科学小实验', exact: true, level: 1 }).waitFor();
+  ok('从科学推荐课返回 AI 科学小实验目录正常');
   await page.getByRole('button', { name: '数学', exact: true }).click();
   // v0.11 新演示：凑十法、条形统计图、多边形面积
   if (await page.locator('.book-options:not([open])').count()) await page.locator('.book-options > summary').click();

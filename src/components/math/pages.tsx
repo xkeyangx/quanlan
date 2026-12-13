@@ -1,7 +1,7 @@
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { dueReviews, reviewId } from "@/lib/math/review";
 import { Suspense, useEffect, useState } from "react";
-import { classSummary, dateLabel, greeting, requestLesson, requestLabs, todayPicks } from "@/lib/lesson/today";
+import { classSummary, dateLabel, greeting, requestLesson, requestLabs, LABS_TITLE, todayPicks } from "@/lib/lesson/today";
 import { loadClassLog, type ClassLog } from "@/lib/lesson/class-log";
 import { loadActivity, weekSummary, type Activity } from "@/lib/activity";
 import type { DemoId } from "@/lib/lesson/demos";
@@ -64,7 +64,7 @@ export function Home() {
     </section>
     <nav className="quick-study" aria-label="自主学习">
       <button type="button" onClick={() => tap(() => s.go("class"))}><Presentation size={22}/>找课</button>
-      <button type="button" onClick={() => tap(() => { requestLabs(); s.go("class"); })}><FlaskConical size={22}/>做实验</button>
+      <button type="button" onClick={() => tap(() => { requestLabs(); s.go("class"); })}><FlaskConical size={22} aria-hidden="true"/>{LABS_TITLE}</button>
     </nav>
     <details className="home-more"><summary>自由练习与推荐课</summary>
     <div className="section-heading"><h2>今日推荐</h2><span>每天自动换一节</span></div>
