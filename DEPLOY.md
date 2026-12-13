@@ -1,33 +1,25 @@
-# 全览数学部署说明（DEPLOY.md）
+# 全览数学官网部署
 
-本文档说明全览数学（quanlan）网站 `https://www.yanghat.cn` 的部署方法。
+本站使用 Cloudflare Pages 的 **Direct Upload（直接上传）**。生产项目是 `yanghat-cn`，正式入口是 [www.yanghat.cn](https://www.yanghat.cn/)，裸域 `yanghat.cn` 跳转到 www。GitHub 合并与发 Release 不会自动触发官网部署。本文不适用于小程序或私有核心仓。
 
-## 部署方式：Direct Upload（不用 wrangler）
+**已验证的默认通道：**使用具备发布权限的 Cloudflare 控制台，进入该项目的部署页上传完整 ZIP。无需为了这一步另建 API 令牌或重走终端设备登录。参见 [Cloudflare 官方直传说明](https://developers.cloudflare.com/pages/get-started/direct-upload/)。
 
-- 走 `~/workspace/kaiqiao-study/deploy_yanghat_cn.py`（仿彩票站 `deploy_pages.py`），用 Cloudflare Pages Direct Upload 协议。
-- **不用 wrangler**：wrangler 未装；仓库自带的 `deploy-site.mjs` 因缺 `CLOUDFLARE_API_TOKEN` 走不通，不要用它。
-- 部署脚本默认是 CHECK-ONLY（只核对，不上传、不建部署）；加 `--deploy` 才真正部署。
+## 1. 从已验收的提交准备完整包
 
-## 部署流程
+1. 核对候选提交、语义版本、构建号以及 GitHub Actions 的 `verify`、`smoke`、`site`。版本须在 `package.json`、`package-lock.json`、`CHANGELOG.md`、`README.md`、`USAGE.md`、`public/使用说明.txt` 一致；构建号按 YYYYMMDDNN 排。GitHub Release 对应同一提交，说明取 CHANGELOG 的本版条目。
+2. 从同一 Git 提交构建。按 [README](README.md#本地开发) 安装 Node.js 和依赖，然后运行 `TOPUP_OPEN=false npm run release`。在干净提交上可用 `npm run deploy:site -- --check` 校验 Git 工作树与构建清单；这个命令只检查，不上传，不能代替完整包验收。
+3. 用发布暂存目录组包，不要把临时文件提交回 Git。ZIP 根目录直接放 `site/www.yanghat.cn/` 的**内容**：`index.html`、`app/` 等，不要多包一层目录，也不要只传 `app/` 或 `docs/`。检查 `_headers`、`_redirects`、`_routes.json` 与纯 JavaScript 模块 `_worker.js` 在根目录。
+4. 网页直传不会把 `site/functions/` 自动编译。先把 `/e` 与 `/api/help` 编译成单入口 `_worker.js`，余下的静态请求透传给 `env.ASSETS.fetch`；实际验证路由和兜底，**不能把 Wrangler 的 multipart 容器改名冒充 JavaScript**。
+5. 从核验过的媒体原件补齐 `app/videos/` 的正片、封面和本版规定的旧链兼容件。用发布包完整摘要逐个对照，缺一件就不发布。v0.29.0 为 17 条课程、1 条首页宣传片、4 条旧链兼容片及各自封面。不要把兼容件当成新增课程。
 
-1. 系统连接器取 upload-token（JWT，只走管道、不落盘、不进聊天）。
-2. `check-missing`：核对哪些文件哈希 Cloudflare 还没有。
-3. `upload`：分批上传缺失的文件。
-4. `upsert-hashes`：注册全部文件哈希。
-5. 系统连接器 FormData 建部署（multipart manifest + 特殊文件 + `_worker.js`）。
+### 两份清单
 
-## 先预览、再生产
+- **Git 构建清单** `site/build-manifest.json`：随仓库提交，不含视频和封面。供 CI 确认可重建。
+- **完整生产包清单**：单独存放，不提交；含静态站点、媒体、Worker 和特殊配置文件的文件名与校验值。核对的必须是最终选中的 ZIP，而不是旧构建目录。
 
-- **先发预览分支验一遍**（静态页、`/e`、`/api/help`、`/练习` 301、安全头），再发 main。
-- 预览用 `--deploy --branch <分支名>`；生产用 main。
-- 部署会弹审批卡，等杨哥点卡；**卡超时不要擅自重跑**。
-- 部署完逐条复核：首页、`/app/`、4 条 `/app/videos/` 都返回 200；「看讲解」能播；页面版本号是当前版本。
+### 媒体和旧链
 
-## 视频文件不进 Git
-
-- 讲解视频（`public/videos/*.mp4` 与封面）**不提交进 Git**，只随 Cloudflare 部署走。
-- 视频备份在云盘全览数学主文件夹（与 V5–V8 交接说明 Doc 同一文件夹），丢了从云盘取。
-- 进 Git 的是视频清单 `src/lib/lesson/videos.ts`、播放逻辑与版本文件。
+影片与封面不提交到公开仓，只随经过核验的官网包发布。查看本版媒体清单，下面四个摘要仅为旧发布记录，不代替当前清单，也不能只凭同名文件替换。
 
 | 公开播放文件 | SHA-256 |
 | --- | --- |
@@ -36,25 +28,20 @@
 | `v7-jingguoshijian.mp4` | `9c6146ed78e2ecbd58aa214db624500d6884d1d702bd492c6b25f32bea4c1928` |
 | `v8-jinweijiashushushi.mp4` | `fdac423ecf1aaaf45b966dfa3c886958c7b47b1e8f2995a38f1dcb70eb55208a` |
 
-## 两份构建清单（不要混用）
+## 2. 在 Cloudflare 控制台上传部署
 
-- **提交的干净清单 `site/build-manifest.json`**：由 `scripts/build-manifest.mjs` 在 `npm run release` 结束时生成，**不含视频**（源码统计走 `git ls-files` 且视频已进 `.gitignore`；产物统计排除 `app/videos/` 下的 mp4/jpg）。供 CI 核对「构建可复现」：CI 在无视频环境重建，清单必须与提交的一致，否则失败。
-- **生产完整清单 `site/production-manifest.json`**：由部署脚本 `deploy_yanghat_cn.py` 在收集生产包文件时生成，**含视频**（全部文件哈希、视频文件列表、总文件数与视频数、包摘要）。只放本地（已进 `.gitignore`），**绝不提交**。供部署前核对「生产包完整」：确认 4 条视频（mp4 + 封面 jpg）都在包里、哈希与云盘备份一致，再决定是否 `--deploy`。
-- 部署前核对顺序：先看提交的干净清单（CI 已绿说明构建可复现），再看生产完整清单（确认视频在包里），两者都对才部署。
+1. 从 Cloudflare 生产部署页读出当前成功部署号，确认两个正式域名所属项目，记下原部署作为回滚点。按本次授权执行预览或正式发布，不能把本次跳过真机或预览的决定沿用到后续版本。
+2. 打开 `yanghat-cn` 的部署页，选正确的生产或预览方式，上传完整 ZIP。核对文件数和根目录 Worker、路由、头、重定向配置是否在场。出现平台要求的审批时按提示处理；审批超时先查是否已经部署，不重复提交。
+3. **上传完成不等于上线。** 核对正确环境后只提交一次，再等部署成功并记录新部署号。不要改支付、数据库绑定、权限或项目配置来解决上传问题。
+4. 控制台直传没有 Git 提交号输入项。以 GitHub 最终提交、构建清单与 Cloudflare 部署文件摘要证明内容一致，并记录部署号；不能把文件匹配误报为平台写入了 SHA。
 
-## 函数打包成单文件 `_worker.js`
+## 3. 线上核对与回滚
 
-- Pages Functions（`site/functions/`：`/e` 与 `/api/help`）不能走 `functions/` 目录部署。
-- 部署前先用 esbuild 把 `workers/*` 打包成单文件 `_worker.js`（入口 `kaiqiao-worker-entry.js`，路由 `/e` 与 `/api/help`、其余 `env.ASSETS.fetch`），作 `_worker.js` part 发（Advanced Mode）。
-- 特殊文件 `_headers`、`_redirects`、`_routes.json` 作部署文件 part 发（不哈希）。
+- 读取 `www.yanghat.cn` 和裸域入口的 [使用说明](https://www.yanghat.cn/app/使用说明.txt)，确认版本与构建号；核对首页、练习、课堂、静态资源、充值关闭和裸域跳转。
+- 检查 `/e` 与 `/api/help` 正常：在 www 发合法 FAQ 测试，可用只读或既定测试样例；对裸域直接 POST 后客户端若自动把 301 改成 GET，不能据此判断客服故障。核实视频范围请求和实际播放，注明哪些是真机、浏览器或只检字节。
+- 记录 GitHub 提交与 Release、Actions、部署号、实测结果和回滚点。若出现影响使用的回归，按授权回退到本次记录的上一成功部署；确认域名和版本已恢复。不强制改写 Git 历史。
 
-## blake3 部署前先重装
+## 已知避坑
 
-- 文件哈希用 BLAKE3，依赖系统 pip 装的 `blake3` 包。
-- **虚拟机换代会丢 blake3，部署前先重装**：`pip install --break-system-packages blake3==1.0.11`。
-
-## 版本与发布
-
-- 版本号五处对齐：`package.json`、CHANGELOG「未发布」节、`USAGE.md` 首行、README 当前版本、`public/使用说明.txt` 首行。
-- 发版流程：合进 main → 打 tag（`vX.Y.Z`）→ 发 GitHub Release（发行说明取 CHANGELOG.md 对应版本的整段）。
-- 合并到 main、部署上线前，须杨哥点头。
+- 设备码网页显示授权成功，不代表云端终端收到回传。当前入口可用时不让用户重复扫码，也不在聊天、配置文件或仓库中放入凭证。
+- 本次连接器请求单次约 4 MiB，而 Pages 资产接口要发送完整文件。不要用该通道重试超限原片、拆视频或省略 Worker。控制台 ZIP 上传已实测可用。
