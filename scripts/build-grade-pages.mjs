@@ -18,7 +18,8 @@ for(let grade=1;grade<=6;grade++){
   if(resolved.fallbackNote)content+=`<p class="catalog-note">${escape(resolved.fallbackNote)}</p>`;
   const items = resolved.units.map(unit => {
     const lessons = unit.demos ?? [];
-    const link = (id, text) => `<a href="/?practice=1&amp;lesson=${encodeURIComponent(id)}&amp;grade=${grade}">${escape(text)}</a>`;
+    const unitQuery = edition === PEP_MATH ? '&amp;unit=' + encodeURIComponent(unit.id) : '';
+    const link = (id, text) => `<a href="/?practice=1&amp;lesson=${encodeURIComponent(id)}&amp;grade=${grade}${unitQuery}">${escape(text)}</a>`;
     const title = lessons.length === 1 ? link(lessons[0], unit.title) : escape(unit.title);
     const detail = lessons.length ? lessons.map(id => link(id, DEMOS[id].title)).join('、') : '目录参考项，暂无独立互动课。';
     return `<li><strong>${title}</strong><p>${detail}</p></li>`;

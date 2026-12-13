@@ -1,7 +1,6 @@
 import { Pelican } from "@/components/math/pelican";
 import { ConfirmAction } from "@/components/ui/confirm-action";
-import { Learning } from "./learning";
-import { Classroom } from "./screens";
+import { Classroom, Learning, Report } from "./screens";
 import { unitById } from "@/lib/math/units";
 import { lessonFromSearch, requestLesson, requestLabs } from "@/lib/lesson/today";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
@@ -10,6 +9,7 @@ import { ArrowLeft, ArrowRight, CheckCircle2, ChevronLeft, Lightbulb, Star, Time
 import { Button } from "@/components/ui/button";
 import { ColumnMath } from "./column";
 import { DUEL_SECONDS, SPRINT_SECONDS, chapterById } from "@/lib/math/chapters";
+import { feedbackExplanation } from "@/lib/math/feedback-explanation";
 import { parseColumn } from "@/lib/math/column";
 import { unlockAudio, playBad, playCombo, playOk, playWin } from "@/lib/math/audio";
 import { nextCampaign } from "@/lib/math/progress";
@@ -21,7 +21,7 @@ import type { Question } from "@/lib/math/types";
 import { Keypad } from "./keypad";
 import { LogoMark, Mascot, type Mood } from "./mascot";
 import { AppShell, Meter, Metric } from "./shell";
-import { Home, Map, Report, Review } from "./pages";
+import { Home, Map, Review } from "./pages";
 import { SAVE_KEY } from "@/lib/math/save";
 import { safeLocalStorage } from "@/lib/safe-storage";
 
@@ -38,7 +38,7 @@ export function Game() {
       // 合法课程的适用年级优先；无效课程仍尊重用户明确选的年级和入口。
       applyEntryGrade(link ? "?grade=" + link.grade : window.location.search, link ? "" : window.location.hash);
       if (link) {
-        requestLesson(link.demo, link.grade, "推荐课");
+        requestLesson(link.demo, link.grade, "推荐课", link.unitHint);
         useMath.getState().go("class");
         window.history.replaceState(null, "", window.location.pathname + window.location.hash);
       } else {
@@ -75,13 +75,13 @@ export function Game() {
   return <AppShell screen={screen}>
     {screen === "home" ? <Home /> : null}
     {screen === "class" ? <Suspense fallback={<ScreenLoading />}><Classroom /></Suspense> : null}
-    {screen === "learn" ? <Learning /> : null}
+    {screen === "learn" ? <Suspense fallback={<ScreenLoading />}><Learning /></Suspense> : null}
     {screen === "map" ? <Map /> : null}
     {screen === "play" ? <Play /> : null}
     {screen === "duel" ? <Duel /> : null}
     {screen === "result" ? <Result /> : null}
     {screen === "review" ? <Review /> : null}
-    {screen === "report" ? <Report /> : null}
+    {screen === "report" ? <Suspense fallback={<ScreenLoading />}><Report /></Suspense> : null}
   </AppShell>;
 }
 
@@ -230,7 +230,7 @@ function Play() {
       combo={session.combo}
       qPrompt={q.prompt}
       feedback={feedback}
-      explain={q.explain}
+      explain={feedback ? feedbackExplanation(q) : q.explain}
       answer={q.answer}
       trap={q.trap}
       skill={q.skill}
@@ -313,7 +313,7 @@ function Duel() {
       combo={session.combo}
       qPrompt={q.prompt}
       feedback={feedback}
-      explain={q.explain}
+      explain={feedback ? feedbackExplanation(q) : q.explain}
       answer={q.answer}
       onSkip={advance}
       extra={

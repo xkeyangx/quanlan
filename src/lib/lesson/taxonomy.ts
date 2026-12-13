@@ -1,16 +1,13 @@
 /** 郑州全览文化传媒有限公司 保留所有权利（All Rights Reserved）。 */
+import { PEP_MATH_2012 } from "./curriculum.ts";
 import rawPoints1 from "./own/own-grade1-points.json" with { type: "json" };
 import rawPoints2 from "./own/own-grade2-points.json" with { type: "json" };
 import rawPoints3 from "./own/own-grade3-points.json" with { type: "json" };
 import rawPoints4 from "./own/own-grade4-points.json" with { type: "json" };
 import rawPoints5 from "./own/own-grade5-points.json" with { type: "json" };
 import rawPoints6 from "./own/own-grade6-points.json" with { type: "json" };
-import rawQuestions1 from "./own/own-grade1-questions.json" with { type: "json" };
-import rawQuestions2 from "./own/own-grade2-questions.json" with { type: "json" };
-import rawQuestions3 from "./own/own-grade3-questions.json" with { type: "json" };
-import rawQuestions4 from "./own/own-grade4-questions.json" with { type: "json" };
-import rawQuestions5 from "./own/own-grade5-questions.json" with { type: "json" };
-import rawQuestions6 from "./own/own-grade6-questions.json" with { type: "json" };
+import { questionSource } from "./question-source.ts";
+import { clockReadingPrompt } from "./clock-reading.ts";
 
 export interface TaxonomyDiagnosticQuestion {
   question: string;
@@ -47,13 +44,15 @@ interface OwnPoint {
   prerequisites: string[];
 }
 
-interface OwnQuestion {
-  id: string;
-  point_id: string;
-  kind: string;
-  stem: string;
-  answer: string | number;
-}
+// 讲义暂用校订说明；原始题库与核心仓共用指纹，待两仓同步校订后撤掉相应条目。
+const DESCRIPTION_FIXES: Partial<Record<string, string>> = {
+  own_g2_016: "钝角比直角大、比平角小，也就是大于 90°、小于 180°。",
+  own_g2_033: "从 12 起顺时针数，分针走 1 大格是 5 分，走 1 小格是 1 分。分针正指着 12 时，读作 0 分。",
+  own_g3_002: "先看时针刚到或刚过几，再从 12 起顺时针数分针走了几格。1 大格是 5 分，1 小格是 1 分；分针正指着 12 时，读作 0 分。",
+  own_g3_023: "求一个数是另一个数的几倍，先找出作为一份的数，再用要比较的数除以它。",
+  own_g3_039: "分母相同，分子大的分数大。分子相同且都不是 0，分母小的分数大。",
+  own_g3_040: "同分母分数加减，分母不变，分子相加减。把 1 平均分成 5 份，5 份合起来就是 5/5，也就是 1。",
+};
 
 /**
  * 自有知识图谱：一至六年级 428 个知识点（一年级 65 个、二年级 76 个、
@@ -68,14 +67,6 @@ const POINTS = [
   ...(rawPoints4 as unknown as OwnPoint[]),
   ...(rawPoints5 as unknown as OwnPoint[]),
   ...(rawPoints6 as unknown as OwnPoint[]),
-];
-const QUESTIONS = [
-  ...(rawQuestions1 as unknown as OwnQuestion[]),
-  ...(rawQuestions2 as unknown as OwnQuestion[]),
-  ...(rawQuestions3 as unknown as OwnQuestion[]),
-  ...(rawQuestions4 as unknown as OwnQuestion[]),
-  ...(rawQuestions5 as unknown as OwnQuestion[]),
-  ...(rawQuestions6 as unknown as OwnQuestion[]),
 ];
 
 /**
@@ -100,7 +91,7 @@ const QUESTIONS = [
  * 四年级：2024 新版四年级上册删掉了公顷和平方千米（移到五年级上册
  * 多边形的面积）、除数是两位数的除法、数学广角——优化，不跨年级挂接，
  * 共 12 个点为 null；大数的认识对“万以上数的认识”，三位数乘两位数对
- * “多位数乘两位数”。四年级下册 2024 新版 2027 年春季才启用，现行
+ * “多位数乘两位数”。四年级下册新版目录待核，现行
  * 沿用 2012 旧版目录（见 curriculum.ts 的 fallback），下册 9 个单元
  * 映射到 pep-（2012）单元 id，待新版目录公布后再改 pep24。
  * 五年级：2024 新版五年级上册删掉了位置（移到六年级上册确定位置）、
@@ -235,14 +226,23 @@ const POINT_2024: Record<string, string | null> = {
   "own_g5_022": null,
 };
 
+// 供逐点自测和单元讲义观察，不据此写入学情。与原题库数据分开维护。
+const MASTERY: Partial<Record<string, string[]>> = {
+  own_g3_037: ["把纸条平均分成 4 份，指给我看 1/4。", "如果四块不一样大，能说出为什么不能把每块都叫作 1/4。"],
+  own_g3_038: ["在平均分成 6 份的长条上涂出 2/6，指出分母和分子各数的是什么。"],
+  own_g3_039: ["用同样长的纸条比较 1/4 和 1/8，说说哪一份更长、为什么。", "换成两个同样大的圆，分别涂出 1/3 和 1/6，再比一比。"],
+  own_g3_040: ["把一张纸平均分成 7 份，先涂 2 份，再涂 1 份。说说为什么每一份的大小不变。"],
+  own_g3_041: ["把一整条彩带当作整体 1，用去它的 3/8，画出剩下的部分并写成分数。"],
+};
+
 const POINT_BY_ID = new Map(POINTS.map((p) => [p.id, p]));
-const FIRST_QUESTION = new Map<string, OwnQuestion>();
-for (const q of QUESTIONS) {
-  if (!FIRST_QUESTION.has(q.point_id)) FIRST_QUESTION.set(q.point_id, q);
-}
+const FIRST_QUESTION = new Map(questionSource.flatMap(source =>
+  source.first.map(q => [q.point_id, q] as const),
+));
 
 function toTopic(p: OwnPoint): TaxonomyTopic {
   const first = FIRST_QUESTION.get(p.id);
+  const description = DESCRIPTION_FIXES[p.id] ?? p.description;
   return {
     id: p.id,
     name: p.name,
@@ -251,10 +251,10 @@ function toTopic(p: OwnPoint): TaxonomyTopic {
     chapter: p.unit,
     domain: "小学数学",
     type: "知识点",
-    description: p.description,
-    mastery_criteria: [],
+    description,
+    mastery_criteria: MASTERY[p.id] ?? [],
     diagnostic_question: first
-      ? { question: first.stem, answer: String(first.answer) }
+      ? { question: clockReadingPrompt(first), answer: String(first.answer) }
       : { question: "", answer: "" },
     standards: [],
     kaiqiao_unit: p.id in POINT_2024 ? POINT_2024[p.id] : (UNIT_2024[p.unit] ?? null),
@@ -268,9 +268,28 @@ function toTopic(p: OwnPoint): TaxonomyTopic {
 
 export const TAXONOMY_TOPICS: TaxonomyTopic[] = POINTS.map(toTopic);
 
-/** 取某一课程单元对应的知识点（按 kaiqiao_unit 匹配）。 */
+// 自有题库原始单元是 2012 版。按年级、原册、单元名三者精确匹配，
+// 不按单元序号猜测，不跨年级复用同名章，也不覆盖新版跨册映射。
+const SOURCE_UNITS = new Map<string, TaxonomyTopic[]>();
+for (const [book, units] of Object.entries(PEP_MATH_2012.catalog)) {
+  for (const unit of units) {
+    SOURCE_UNITS.set(unit.id, TAXONOMY_TOPICS.filter(
+      (topic) => String(topic.grade) + topic.semester === book && topic.chapter === unit.title,
+    ));
+  }
+}
+
 export function topicsByUnit(unitId: string): TaxonomyTopic[] {
-  return TAXONOMY_TOPICS.filter((t) => t.kaiqiao_unit === unitId);
+  const original = SOURCE_UNITS.get(unitId);
+  return original ? [...original] : TAXONOMY_TOPICS.filter((t) => t.kaiqiao_unit === unitId);
+}
+
+/** 只补全显示；诊断题、判分、存档与固定题签名均不变。 */
+export function diagnosticPrompt(topic: TaxonomyTopic): string {
+  const stem = topic.diagnostic_question.question;
+  const raw = FIRST_QUESTION.get(topic.id);
+  if (raw?.stem !== stem || !raw.options?.length) return stem;
+  return stem + "　" + raw.options.map((option, i) => String.fromCharCode(65 + i) + ". " + option).join("　");
 }
 
 const TOPIC_BY_ID = new Map(TAXONOMY_TOPICS.map((t) => [t.id, t]));

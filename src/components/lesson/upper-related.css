@@ -1,0 +1,11 @@
+.lesson-topics details.upper-related{font-size:16px;line-height:1.6}
+.upper-related summary{font-weight:600}
+.upper-related[open] summary{margin-bottom:12px}
+.upper-related p{margin:0 0 4px;text-wrap:pretty}
+.upper-related strong{color:#17594d}
+.upper-related .theme-tabs{justify-content:flex-start;gap:6px}
+.upper-related .land-grid{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px}
+.upper-related .land-grid>div{flex:1 1 180px;min-width:0}
+.upper-related .land-grid svg{max-width:100%;height:auto;border-radius:4px}
+.upper-related .topic-practice-btn{font-size:16px}
+.upper-related .theme-tabs button{font-size:15px}

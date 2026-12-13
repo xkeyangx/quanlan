@@ -10,6 +10,7 @@ import "./practice-bank.css";
 
 type Group = { key: string; title: string; term: Term; topics: TaxonomyTopic[] };
 const terms: Term[] = ["上", "下"];
+const searchKey = (text: string) => text.normalize("NFKC").replace(/\s+/g, "").toLocaleLowerCase();
 
 export function TaxonomyBank({ grade }: { grade: Grade }) {
   const [active, setActive] = useState<TaxonomyTopic | null>(null);
@@ -22,9 +23,10 @@ export function TaxonomyBank({ grade }: { grade: Grade }) {
     const edition = editionsFor("math")[0];
     const result: Group[] = [];
     for (const semester of terms) {
-      for (const unit of resolveUnits(edition, grade, semester).units) {
+      const { units, fallbackNote } = resolveUnits(edition, grade, semester);
+      for (const unit of units) {
         const topics = topicsByUnit(unit.id).filter(topic => topic.grade === grade);
-        if (topics.length) result.push({ key: semester + unit.id, title: unit.title, term: semester, topics });
+        if (topics.length) result.push({ key: semester + unit.id, title: fallbackNote ? unit.title + "（2012 旧版）" : unit.title, term: semester, topics });
       }
     }
     const mapped = new Set(result.flatMap(group => group.topics.map(topic => topic.id)));
@@ -34,10 +36,10 @@ export function TaxonomyBank({ grade }: { grade: Grade }) {
     }
     return result;
   }, [grade]);
-  const keyword = query.trim().toLocaleLowerCase();
+  const keyword = searchKey(query);
   const visible = groups.filter(group => !term || group.term === term).map(group => ({
     ...group,
-    topics: group.topics.filter(topic => [group.title, topic.name, topic.description].some(value => value.toLocaleLowerCase().includes(keyword))),
+    topics: group.topics.filter(topic => [group.title, topic.chapter, topic.name, topic.description].some(value => searchKey(value).includes(keyword))),
   })).filter(group => group.topics.length);
   const total = new Set(visible.flatMap(group => group.topics.map(topic => topic.id))).size;
 
@@ -73,7 +75,7 @@ export function TaxonomyBank({ grade }: { grade: Grade }) {
             <ul id={panelId} className="bank-unit-topics" hidden={!open}>{open && group.topics.map(topic => {
               const available = hasTopicQuestions(topic.id);
               return <li key={topic.id}><button type="button" className="bank-topic" disabled={!available} onClick={e => { opener.current = e.currentTarget; setActive(topic); }}>
-                <span>{topic.name}</span><small>{available ? "4 题" : "暂无题目"}</small>{available && <ChevronRight size={15} aria-hidden="true" />}
+                <span>{topic.name}{group.key.endsWith("-other") && " · " + topic.chapter}</span><small>{available ? "4 题" : "暂无题目"}</small>{available && <ChevronRight size={15} aria-hidden="true" />}
               </button></li>;
             })}</ul>
           </section>;

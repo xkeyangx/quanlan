@@ -34,8 +34,10 @@ import {
   setPaused as setPausedWishesState, setPin as setPinState, setWeeklyLimit as setWeeklyLimitState,
   setWishPrice as setWishPriceState, validWishes,
 } from "../lib/math/wishes.ts";
-import { SAVE_KEY, SAVE_VERSION, UNREADABLE_KEY, emptyPersist, parseSave, salvageSave, type BackupExtras, type PersistShape } from "../lib/math/save.ts";
-import { ArchiveConflictError, ArchiveRollbackError, stageRecords, withArchiveLock, writeArchive } from "./archive-storage.ts";
+import { SAVE_KEY, SAVE_VERSION, UNREADABLE_KEY, emptyPersist, parseSave, salvageSave, type PersistShape } from "../lib/math/save.ts";
+import { LAB_BADGES_KEY, type LabId } from "../lib/lesson/exploration-labs.ts";
+import { checkedBadgeIds, storedBadgeIds, type PracticeExtras } from "../lib/math/practice-backup.ts";
+import { type ArchiveBaseline, ArchiveConflictError, ArchiveRollbackError, stageRecords, withArchiveLock, writeArchive } from "./archive-storage.ts";
 
 type Session = {
   kind: PlayKind;
@@ -67,7 +69,7 @@ type Duel = {
 };
 
 type SideUpdate = Parameters<typeof stageRecords>[1];
-type BackupSnapshot = { state: MathState; classLog: unknown; activity: unknown };
+type BackupSnapshot = { state: MathState; classLog: unknown; activity: unknown; labBadges: LabId[] };
 
 type MathState = PersistShape & {
   reviewData: ReviewData;
@@ -120,7 +122,7 @@ type MathState = PersistShape & {
   setGrade: (grade: Grade) => void;
   /** 只改练习年级，不动当前页面与进行中的练习：供课堂页切年级时同步顶栏用。setGrade 会回首页、清掉进行中的练习，课堂内切年级不能用它。 */
   setGradeQuiet: (grade: Grade) => void;
-  restore: (data: PersistShape, extras?: BackupExtras | null) => boolean | Promise<boolean>;
+  restore: (data: PersistShape, extras?: PracticeExtras | null) => boolean | Promise<boolean>;
   hydrate: () => void | Promise<void>;
   checkArchive: () => void | Promise<void>;
   /** 第二个参数为 true 时（切后台、关闭页面）在本次调用里完成读-比较-写。 */
@@ -299,14 +301,14 @@ const archiveActions: StateCreator<MathState, [], [], ArchiveActions> = (set, ge
   const prepare = () => stageRecords(localStorage, (store) => {
     for (const update of pending) update(store);
   });
-  const commit = (data: ReturnType<typeof snapshot>, side: Map<string, string | null>, revision: number, archiveEpoch: number) => {
+  const commit = (data: ReturnType<typeof snapshot>, side: Map<string, string | null>, revision: number, archiveEpoch: number, badgeBaseline?: ArchiveBaseline) => {
     if (!current()) return false;
     if (!Number.isSafeInteger(revision) || !Number.isSafeInteger(archiveEpoch)) throw new Error("archive counter overflow");
     const main = JSON.stringify({ ...JSON.parse(data[0]), revision, archiveEpoch });
     try {
       writeArchive(localStorage, new Map([
         [SAVE_KEY, main], [REVIEW_CONTENT_KEY, data[1]], [REVIEW_SCHEDULE_KEY, data[2]], ...side,
-      ]), { key: SAVE_KEY, raw: diskSave });
+      ]), { key: SAVE_KEY, raw: diskSave }, badgeBaseline);
     } catch (error) {
       if (!(error instanceof ArchiveConflictError)) throw error;
       set({ archiveStale: true, storageBlocked: true, storageError: "另一个页面更新了学习记录，请刷新后继续" });
@@ -421,7 +423,8 @@ const archiveActions: StateCreator<MathState, [], [], ArchiveActions> = (set, ge
       if (get().storageBlocked || !current()) throw new Error("请检查本机学习记录后再导出。");
       const staged = prepare();
       const read = (key: string): unknown => JSON.parse((staged.has(key) ? staged.get(key) : localStorage.getItem(key)) ?? "{}");
-      return { state: get(), classLog: read(CLASS_LOG_KEY), activity: read(ACTIVITY_KEY) };
+      return { state: get(), classLog: read(CLASS_LOG_KEY), activity: read(ACTIVITY_KEY),
+        labBadges: storedBadgeIds(localStorage.getItem(LAB_BADGES_KEY)) };
     }, (error) => { throw error; }),
     restore: (data, extras) => {
       const restoreFailed = (error: unknown) => failed("恢复失败，请检查备份文件或浏览器存储空间。", error);
@@ -440,9 +443,23 @@ const archiveActions: StateCreator<MathState, [], [], ArchiveActions> = (set, ge
             side.set(CLASS_LOG_KEY, JSON.stringify(classLogForBackup(extras.classLog)));
             side.set(ACTIVITY_KEY, JSON.stringify(activityForBackup(extras.activity)));
           }
+          // 旧档不碰徽章。仅在确认时读最新本机值；记录只有 ID，无可信时间戳，只增不减。
+          let badgeBaseline: ArchiveBaseline | undefined;
+          if (extras?.labBadges !== undefined) {
+            const incoming = checkedBadgeIds(extras.labBadges);
+            if (incoming.length) {
+              const raw = localStorage.getItem(LAB_BADGES_KEY);
+              const here = storedBadgeIds(raw);
+              const added = incoming.filter(id => !here.includes(id));
+              if (added.length) {
+                badgeBaseline = { key: LAB_BADGES_KEY, raw };
+                side.set(LAB_BADGES_KEY, JSON.stringify([...here, ...added]));
+              }
+            }
+          }
           const revision = local.revision + 1;
           const archiveEpoch = local.archiveEpoch + 1;
-          if (!commit(snapshot(checked, reviewData), side, revision, archiveEpoch)) return false;
+          if (!commit(snapshot(checked, reviewData), side, revision, archiveEpoch, badgeBaseline)) return false;
           set({ ...checked, reviewData, session: null, duel: null, sprintRemain: 0, lastStars: 0, lanternEvent: null, screen: "report", storageError: null, storageBlocked: false, storageNotice: null, revision, archiveEpoch });
           return true;
         } catch (error) { return restoreFailed(error); }

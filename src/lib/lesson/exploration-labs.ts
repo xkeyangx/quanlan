@@ -38,17 +38,17 @@ export function countColors(values: Color[]) {
 }
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
-const key = "quanlan-exploration-badges-v1";
+export const LAB_BADGES_KEY = "quanlan-exploration-badges-v1";
 
 export function readLabBadges(storage: Storage | null | undefined): LabId[] {
   try {
-    const value: unknown = JSON.parse(storage?.getItem(key) ?? "[]");
+    const value: unknown = JSON.parse(storage?.getItem(LAB_BADGES_KEY) ?? "[]");
     return Array.isArray(value) ? labIDs.filter(id => value.includes(id)) : [];
   } catch { return []; }
 }
 
 export function saveLabBadge(storage: Storage | null | undefined, badge: LabId): LabId[] {
   const next = [...new Set([...readLabBadges(storage), badge])];
-  try { storage?.setItem(key, JSON.stringify(next)); } catch { /* 暂时不能保存，仍可完成实验 */ }
+  try { storage?.setItem(LAB_BADGES_KEY, JSON.stringify(next)); } catch { /* 暂时不能保存，仍可完成实验 */ }
   return next;
 }

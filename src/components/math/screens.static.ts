@@ -1,2 +1,7 @@
-// 离线单文件版用：静态导入，课堂、图谱题库和入口在同一个脚本里。
-export { CalcDrill, Classroom, ComposePanel, MicroGameRoom, PrintCards, RetryPanel, TaxonomyBank } from "@/components/lesson/classroom";
+// offline.html 静态导入同一批独立入口，离线不依赖动态资源。
+export { Classroom, MicroGameRoom } from "@/components/lesson/classroom";
+export { TaxonomyBank } from "@/components/lesson/taxonomy-bank";
+export { CalcDrill } from "@/components/lesson/calc-drill";
+export { ComposePanel, PrintCards, RetryPanel } from "@/components/lesson/print-panels";
+export { Learning } from "./learning";
+export { Report } from "./report";

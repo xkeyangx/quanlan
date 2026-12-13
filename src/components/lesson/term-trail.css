@@ -1,0 +1,62 @@
+/* Only the lazy classroom loads this sheet. */
+.term-trail{border:1px solid #c3d9ce;border-radius:20px;overflow:hidden;background:#fffefa;scroll-margin-top:68px;box-shadow:0 5px 18px #153d3610}
+.term-trail header{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:17px 22px;background:linear-gradient(108deg,#12473e,#235f53);color:white}
+.term-trail header small,.term-trail button,.term-step,.term-found,.term-hint,.term-again{display:flex;align-items:center;gap:6px}
+.term-trail header small{font-size:13px;letter-spacing:.06em;font-weight:650;color:#d0f2da}
+.term-trail h2{font-size:clamp(21px,3.8vw,28px);color:white;line-height:1.32;margin:6px 0 0;text-wrap:balance}
+.term-step{border-radius:12px;background:#123a32;color:#f7d997;font-size:13px;padding:8px 11px;flex-shrink:0;flex-direction:column;line-height:1.15}
+.term-step span{color:white;letter-spacing:.04em;font-size:15px;font-weight:700}
+.term-body{display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);align-items:center;gap:24px;padding:18px 22px 10px}
+.term-evidence,.term-question{min-width:0}
+.term-plate{display:block;width:100%;border-radius:13px;background-color:#eef8f1;background-image:radial-gradient(#19796718 .9px,transparent 1px);background-size:14px 14px}
+.term-frame{animation:term-reveal 180ms ease-out}
+@keyframes term-reveal{from{opacity:.62;transform:translateY(2px)}to{opacity:1;transform:none}}
+.term-trail p{font-size:16px;line-height:1.55;color:#20473d;margin:0}
+.term-evidence>p,.term-trail footer,.term-observe small{display:block;font-size:13.5px;color:#46665d;line-height:1.48}
+.term-evidence>p{margin-top:6px}
+.term-robot strong{display:block;font-size:13px;font-weight:700;letter-spacing:.05em;color:#855013}
+.term-trail h3{font-size:17px;line-height:1.4;color:#143b34;margin:12px 0 9px}
+.term-trail h3:focus-visible{outline-offset:1px}
+.term-choices,.term-knobs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.term-knobs{margin-top:8px}
+.term-trail button{width:100%;justify-content:center;min-height:46px;padding:9px 10px;border-radius:13px;line-height:1.4;font-size:15px;font-weight:700;text-wrap:balance;color:#154c46;border:1.5px solid #a1c6b6;background:#f0f8f2;cursor:pointer}
+.term-trail button svg,.term-found svg,.term-hint svg{flex:none}
+.term-trail button:hover{background:#ddf4e8;border-color:#19604f}
+.term-knobs button[aria-pressed=true],.term-again button:first-child{background:#175c4d;border-color:#175c4d;color:white}
+.term-trail[data-stage="1"] .term-knobs button:last-child{background:#ffde96;border-color:#b57a2d;color:#4a340b}
+.term-again button:last-child{flex:none;width:auto}
+.term-trail .term-found,.term-trail .term-hint{font-size:14px;align-items:baseline;color:#205e50}
+.term-trail .term-hint{margin-top:9px;padding:7px 10px;background:#fff4d6;color:#785019;border-radius:8px}
+.term-hint svg,.term-found svg{align-self:flex-start;margin-top:2px}
+.term-result{padding-bottom:12px}
+.term-trail footer{padding:8px 22px 15px;font-size:12.5px}
+.field-hub .field-links{background:#f2f7f1;color:var(--ink);display:block;padding:0;margin-top:13px;border-radius:14px}
+.field-hub .field-links::before,.field-hub .field-links::after{display:none}
+.field-hub .field-links nav{gap:7px}
+.field-hub .field-links nav button{background:#fff;border:1px solid #c5dfd2;flex:1;padding:7px 8px;font-size:14px;color:#154036;white-space:normal}
+.field-hub .field-links nav button:focus-visible{outline-color:#245d83}
+.field-hub .field-links nav button:hover{background:#e4f3e9}
+.field-hub .field-links nav b{color:#75501f;margin-left:2px}
+@media(max-width:660px){
+ .term-body{display:block;padding:11px 14px 6px}
+ .term-trail header{padding:11px 15px}
+ .term-trail h2{margin-top:4px;font-size:20px}
+ .term-step{padding:6px 8px;font-size:12px;gap:4px}
+ .term-plate{max-height:165px}
+ .term-question{padding-top:10px}
+ .term-trail .term-robot strong{display:inline-block;margin-right:5px}
+ .term-trail h3{font-size:16px;margin:7px 0}
+ .term-trail footer{padding:6px 14px 10px}
+ .term-trail button{padding:8px;font-size:15px}
+}
+@media(max-width:380px){
+ .term-trail h2{font-size:18px}
+ .term-trail header small{font-size:12px}
+ .term-trail p{font-size:15px}
+ .term-trail .term-evidence>p,.term-trail .term-hint{font-size:13px}
+ .term-trail footer{font-size:12px}
+ .term-trail .term-knobs button{font-size:14px}
+ .field-hub .field-links nav{gap:4px}
+ .field-hub .field-links nav button{font-size:13px;padding:6px 2px}
+}
+@media(prefers-reduced-motion:reduce){.term-trail *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

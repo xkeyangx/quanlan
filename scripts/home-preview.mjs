@@ -20,6 +20,22 @@ export async function homePreview(root = path.resolve('site/www.yanghat.cn')) {
   const send=async(file,status=200)=>{
    const data=await readFile(file);res.statusCode=status;res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');
    for(const h of headers){if(h.pattern.startsWith('https:'))continue;const re=new RegExp('^'+h.pattern.split('*').map(p=>p.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('.*')+'$');if(re.test(pathname))for(const [k,v]of h.values)res.setHeader(k,v);}
+   // 本地播放器与 Pages 一样支持单段字节请求；冷开跳帧不能把 200 全量响应当 206。
+   if (status === 200 && path.extname(file) === '.mp4') {
+    res.setHeader('Accept-Ranges','bytes');
+    const match = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+    if (match && (match[1] || match[2])) {
+     const start = match[1] ? Number(match[1]) : Math.max(0,data.length-Number(match[2]));
+     const end = match[1] && match[2] ? Math.min(Number(match[2]),data.length-1) : data.length-1;
+     if (start > end) {
+      res.writeHead(416,{'Content-Range':'bytes */'+data.length});
+      return res.end();
+     }
+     res.writeHead(206,{'Content-Range':'bytes '+start+'-'+end+'/'+data.length,'Content-Length':end-start+1});
+     return res.end(data.subarray(start,end+1));
+    }
+    res.setHeader('Content-Length',data.length);
+   }
    res.end(data);
   };
   try {

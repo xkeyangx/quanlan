@@ -26,7 +26,7 @@ export type Edition = {
   note: string;
   /** 是否已经录入目录 */
   ready: boolean;
-  /** 本版本尚未出版的册次，暂用另一个版本的目录（界面会明确提示） */
+  /** 本版本尚未核实目录的册次，暂用另一个版本的目录（界面会明确提示） */
   fallback?: { editionId: string; keys: string[]; note: string };
   catalog: Partial<Record<`${Grade}${Term}`, CourseUnit[]>>;
 };
@@ -43,13 +43,13 @@ const U = (grade: Grade, term: Term, titles: (string | [string, DemoId[]] | [str
     return { id: `pep-${grade}${term === "上" ? "a" : "b"}-${i + 1}`, title, demos, preset, practiceGrade: grade };
   }).map(withReview);
 
-/** 人教版（2012 年起使用）：2026 秋季起各年级上册已全部换成新版；四、五、六年级下册在 2027 年春季换新版前仍用这一版。 */
+/** 人教版（2012 年起使用）：保留原册次索引，支持按旧版课本练习。 */
 export const PEP_MATH_2012: Edition = {
   id: "pep-math-2012",
   name: "人教版（2012 旧版）",
   subject: "math",
   ready: true,
-  note: "人教版小学数学 2012 年版单元目录。2026 年秋季起已由新版替换；四、五、六年级下册在 2027 年春季换新版前仍使用此版。",
+  note: "人教版小学数学 2012 年版单元目录。请对照手中课本选择。",
   catalog: {
     "1上": U(1, "上", [["准备课", ["add-sub"]], ["位置", ["position"], { mode: 2 }], ["1～5 的认识和加减法", ["add-sub"]], ["认识图形（一）", ["shapes"]], ["6～10 的认识和加减法", ["add-sub"]], ["11～20 各数的认识", ["sticks"], { tens: 1, ones: 3 }], ["认识钟表", ["clock"]], ["20 以内的进位加法", ["make-ten", "add-sub"]]]),
     "1下": U(1, "下", [["认识图形（二）", ["shapes"]], ["20 以内的退位减法", ["add-sub"]], ["分类与整理", ["tally"]], ["100 以内数的认识", ["sticks"], { tens: 4, ones: 6 }], ["认识人民币", ["rmb"]], ["100 以内的加法和减法（一）", ["column-add"], { op: 0, a: 35, b: 20 }], ["找规律", ["pattern"]]]),
@@ -75,7 +75,7 @@ const N = (grade: Grade, term: Term, titles: (string | [string, DemoId[]] | [str
 /**
  * 人教版（2024 年修订）：2024 秋一年级起逐年换用，2026 年秋季起 1—6 年级上册全部使用。
  * 单元目录按人民教育出版社新版课本目录整理（☆ 为综合与实践活动，带“选学”的为数学广角）。
- * 新版四、五、六年级下册 2027 年春季才启用，目前沿用旧版目录，界面会明确标出。
+ * 新版四、五、六年级下册目录待核，目前沿用旧版目录，界面会明确标出。
  * 简易方程（解方程）已调整到初中；五年级上册只保留“用字母表示数和数量关系”和等式的性质。
  */
 export const PEP_MATH: Edition = {
@@ -83,8 +83,8 @@ export const PEP_MATH: Edition = {
   name: "人教版（2024 新版）",
   subject: "math",
   ready: true,
-  fallback: { editionId: "pep-math-2012", keys: ["4下", "5下", "6下"], note: "新版四、五、六年级下册 2027 年春季启用，这学期的下册仍用旧版，以下为旧版目录。" },
-  note: "按人教版 2024 年修订教材目录整理（2026 年秋季起 1—6 年级上册全部换用）。各地进度可能不同，请以孩子手中的课本为准。",
+  fallback: { editionId: "pep-math-2012", keys: ["4下", "5下", "6下"], note: "这册新版目录还在核对，以下使用人教版（2012 旧版）目录。请对照手中课本。" },
+  note: "按人教版 2024 年修订教材目录整理。各地进度可能不同，请以孩子手中的课本为准。",
   catalog: {
     "1上": N(1, "上", [["学习准备（数学游戏）", ["add-sub"]], ["一 5 以内数的认识和加、减法", ["add-sub"]], ["二 6～10 的认识和加、减法", ["add-sub"]], ["三 认识立体图形", ["shapes"], { kind: 1 }], ["四 11～20 的认识", ["sticks"], { tens: 1, ones: 3 }], ["五 20 以内的进位加法", ["make-ten", "add-sub"]], "六 复习与关联"]),
     "1下": N(1, "下", [["一 认识平面图形", ["shapes"]], ["二 20 以内的退位减法", ["add-sub"]], ["三 100 以内数的认识", ["sticks"], { tens: 4, ones: 6 }], ["四 100 以内的口算加、减法", ["column-add"], { op: 0, a: 35, b: 20 }], ["五 100 以内的笔算加、减法", ["column-add"], { op: 0, a: 38, b: 25 }], ["六 数量间的加减关系", ["bar-model"], { mode: 0 }], ["☆ 欢乐购物街（认识人民币）", ["rmb"]], "七 复习与关联"]),
@@ -133,7 +133,7 @@ export function unitsOf(edition: Edition, grade: Grade, term: Term): CourseUnit[
   return resolveUnits(edition, grade, term).units;
 }
 
-/** 取某一册的单元；本版本未出版的册次按 fallback 取旧版，并返回提示文字。 */
+/** 取某一册的单元；本版本目录待核的册次按 fallback 取旧版，并返回提示文字。 */
 export function resolveUnits(edition: Edition, grade: Grade, term: Term): { units: CourseUnit[]; fallbackNote?: string; from: Edition } {
   const key = `${grade}${term}` as const;
   const own = edition.catalog[key];
@@ -143,6 +143,16 @@ export function resolveUnits(edition: Edition, grade: Grade, term: Term): { unit
     if (other?.catalog[key]) return { units: other.catalog[key]!, fallbackNote: edition.fallback.note, from: other };
   }
   return { units: [], from: edition };
+}
+
+/** 仅接受当前数学目录中年级、单元和演示同时匹配的入口；不能按演示名猜单元。 */
+export function catalogEntry(demo: DemoId, grade: Grade, unitHint?: string) {
+  if (!unitHint) return null;
+  for (const term of ["上", "下"] as const) {
+    const unit = resolveUnits(PEP_MATH, grade, term).units.find(u => u.id === unitHint && u.demos?.includes(demo));
+    if (unit) return { term, unit: unit.title, unitId: unit.id, preset: unit.preset };
+  }
+  return null;
 }
 
 export const SUBJECT_LABEL: Record<Subject, string> = { math: "数学", science: "科学" };

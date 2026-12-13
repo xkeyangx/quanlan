@@ -26,7 +26,7 @@ export const scienceLabs = [
 
 type Props = { active: LabId | null; onSelect: (id: LabId | null) => void; grade: Grade };
 
-export function ExplorationLabs({ active, onSelect, grade, kind }: Props & { kind: "ai" | "science" }) {
+export function ExplorationLabs({ active, onSelect, grade, kind, guide }: Props & { guide?: ReactNode; kind: "ai" | "science" }) {
   const [badges, setBadges] = useState(() => readLabBadges(safeLocalStorage()));
   const opener = useRef<HTMLButtonElement | null>(null);
   const back = useRef<HTMLButtonElement>(null);
@@ -45,6 +45,7 @@ export function ExplorationLabs({ active, onSelect, grade, kind }: Props & { kin
     <button ref={back} className="explore-back" type="button" onClick={() => onSelect(null)}><ArrowLeft size={18} />返回实验目录</button>
     <header className="explore-head"><p>{kind === "ai" ? "AI 小实验" : "科学拓展"} · {game.ages}</p><h1>{game.title}</h1><span>{game.caption}</span></header>
     <div className="explore-work" key={`${game.id}-${attempt}`}>
+      {guide}
       {kind === "ai" && <StoryPanel id={game.id} />}
       <LabActivity id={game.id} onComplete={() => {
         setComplete(true);

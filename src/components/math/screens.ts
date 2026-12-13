@@ -1,17 +1,16 @@
-// 课堂（含课程演示与随堂练习组件）按需加载：首页、题库和练习不必先下载它。离线单文件版
-// offline.html 构建时把本模块替换为 screens.static.ts（见 vite.config.ts 的 KAIQIAO_SINGLE_FILE），保持一个文件能用。
-// 理解页 learning.tsx 很小且 UnitProgress 被学情页静态使用，拆出来几乎不省体积，不拆。
-// 图谱题库和课堂同属一个包：两个 lazy 指向同一模块，只拆出一个 classroom-* 块，
-// Service Worker 预缓存和离线单文件版都按这个块处理。
+// 在线版分别加载课堂、题库、计算和打印；小游戏仍共享课堂资源。
+// offline.html 使用 screens.static.ts，把同一批组件打进一个文件。
 import { lazy } from "react";
 
-export const Classroom = lazy(() => import("@/components/lesson/classroom").then((m) => ({ default: m.Classroom })));
-export const TaxonomyBank = lazy(() => import("@/components/lesson/classroom").then((m) => ({ default: m.TaxonomyBank })));
+const classroom = () => import("@/components/lesson/classroom");
+const printing = () => import("@/components/lesson/print-panels");
 
-export const MicroGameRoom = lazy(() => import("@/components/lesson/classroom").then((m) => ({ default: m.MicroGameRoom })));
-
-// v0.25：自选组卷、口算题卡打印、错题再练卷，同样放进课堂块（离线预缓存按这个块算）。
-export const CalcDrill = lazy(() => import("@/components/lesson/classroom").then((m) => ({ default: m.CalcDrill })));
-export const ComposePanel = lazy(() => import("@/components/lesson/classroom").then((m) => ({ default: m.ComposePanel })));
-export const PrintCards = lazy(() => import("@/components/lesson/classroom").then((m) => ({ default: m.PrintCards })));
-export const RetryPanel = lazy(() => import("@/components/lesson/classroom").then((m) => ({ default: m.RetryPanel })));
+export const Classroom = lazy(() => classroom().then((m) => ({ default: m.Classroom })));
+export const MicroGameRoom = lazy(() => classroom().then((m) => ({ default: m.MicroGameRoom })));
+export const TaxonomyBank = lazy(() => import("@/components/lesson/taxonomy-bank").then((m) => ({ default: m.TaxonomyBank })));
+export const CalcDrill = lazy(() => import("@/components/lesson/calc-drill").then((m) => ({ default: m.CalcDrill })));
+export const ComposePanel = lazy(() => printing().then((m) => ({ default: m.ComposePanel })));
+export const PrintCards = lazy(() => printing().then((m) => ({ default: m.PrintCards })));
+export const RetryPanel = lazy(() => printing().then((m) => ({ default: m.RetryPanel })));
+export const Learning = lazy(() => import("./learning").then((m) => ({ default: m.Learning })));
+export const Report = lazy(() => import("./report").then((m) => ({ default: m.Report })));

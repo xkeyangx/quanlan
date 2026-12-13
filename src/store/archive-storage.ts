@@ -27,7 +27,8 @@ export function stageRecords(storage: StorageAccess, update: (staged: StorageAcc
   return writes;
 }
 
-export function writeArchive(storage: StorageAccess, writes: Writes, expected?: { key: string; raw: string | null }): void {
+export type ArchiveBaseline = { key: string; raw: string | null };
+export function writeArchive(storage: StorageAccess, writes: Writes, expected?: ArchiveBaseline, sideBaseline?: ArchiveBaseline): void {
   const previous = [...writes].map(([key, value]) => ({ key, value, old: storage.getItem(key) }));
   // 同一次同步调用里、真正改存储之前再读一次。没有 Web Locks、加锁被拒绝，
   // 或 persist(sync=true) 不能等锁时，都靠这次比较挡住旧页覆盖。
@@ -39,6 +40,10 @@ export function writeArchive(storage: StorageAccess, writes: Writes, expected?: 
   };
   try {
     for (const entry of previous) {
+      // 独立写入的徽章不会提高主档修订号；合并后若另页又获徽章，回退本次写入，不覆盖它。
+      if (entry.key === sideBaseline?.key && (entry.old !== sideBaseline.raw || storage.getItem(entry.key) !== sideBaseline.raw)) {
+        throw new ArchiveConflictError();
+      }
       if (entry.old === entry.value) continue;
       write(entry.key, entry.value);
       changed.push(entry);

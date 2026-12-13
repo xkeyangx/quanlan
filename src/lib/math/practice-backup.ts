@@ -2,9 +2,20 @@ import { SAVE_KEY, TOPUP_KEY, backupSaveData, parseBackupSave, parseTopup, type 
 import { REVIEW_CONTENT_KEY, REVIEW_SCHEDULE_KEY, parseReview } from './review.ts';
 import { CLASS_LOG_KEY, classLogForBackup, classLogEntry } from '../lesson/class-log.ts';
 import { ACTIVITY_KEY, activityForBackup, parseActivityRecord } from '../activity.ts';
+import { LAB_BADGES_KEY, labIDs, type LabId } from '../lesson/exploration-labs.ts';
 export const BACKUP_LIMIT = 2 * 1024 * 1024;
 export const PRACTICE_KEYS = [SAVE_KEY, CLASS_LOG_KEY, ACTIVITY_KEY, REVIEW_CONTENT_KEY, REVIEW_SCHEDULE_KEY] as const;
 const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+// 与课堂展示的容错读取不同，备份不能把损坏或新版本的徽章静默当空集处理。
+export function checkedBadgeIds(value: unknown): LabId[] {
+  if (!Array.isArray(value) || value.some(id => !labIDs.includes(id))) throw new Error('实验徽章格式不正确，原有记录未改变。');
+  return labIDs.filter(id => value.includes(id));
+}
+export function storedBadgeIds(raw: string | null): LabId[] {
+  if (raw === null) return [];
+  try { return checkedBadgeIds(JSON.parse(raw)); }
+  catch { throw new Error('本机实验徽章无法读取，原有记录未改变。请勿清理浏览器数据。'); }
+}
 function checked(data: unknown) {
   if (!obj(data) || !PRACTICE_KEYS.every(k => Object.hasOwn(data, k))) throw new Error('备份缺少练习记录，请选择完整备份。');
   const save = parseBackupSave(data[SAVE_KEY]);
@@ -21,11 +32,14 @@ export function createPracticeBackup(data: Record<string, unknown>, origin: stri
   // 充值记录不进 data 的五键白名单（白名单只放练习记录），放信封顶层 topup；
   // 没有充值记录时不写这个键，旧版读到会直接忽略。
   const topup = data[TOPUP_KEY] === undefined ? undefined : parseTopup(data[TOPUP_KEY]);
+  // 旧读端仍按 v2 五键读取：可选扩展单独版本化，不将任意存储键写入备份。
+  const badges = data[LAB_BADGES_KEY] === undefined ? [] : checkedBadgeIds(data[LAB_BADGES_KEY]);
   return { app: 'kaiqiao', kind: 'practice-backup', version: 2, exportedAt, origin,
     data: { [SAVE_KEY]: backupSaveData(save), [CLASS_LOG_KEY]: log, [ACTIVITY_KEY]: activity, [REVIEW_CONTENT_KEY]: review.content, [REVIEW_SCHEDULE_KEY]: review.schedule },
-    ...(topup ? { topup } : {}) };
+    ...(badges.length ? { labBadges: { version: 1, ids: badges } } : {}), ...(topup ? { topup } : {}) };
 }
-export type PracticeImport = { data: PersistShape; extras: BackupExtras | null; exportedAt: string | null; ignored: number };
+export type PracticeExtras = BackupExtras & { labBadges?: LabId[] };
+export type PracticeImport = { data: PersistShape; extras: PracticeExtras | null; exportedAt: string | null; ignored: number };
 export function readPracticeBackup(raw: string): PracticeImport {
   if (new TextEncoder().encode(raw).length > BACKUP_LIMIT) throw new Error('文件超过 2 MB，请选择全览数学导出的 JSON 备份。');
   let b: unknown;
@@ -49,7 +63,12 @@ export function readPracticeBackup(raw: string): PracticeImport {
   if (typeof b.exportedAt !== 'string' || !Number.isFinite(Date.parse(b.exportedAt)) || typeof b.origin !== 'string') throw new Error('备份时间或来源格式不正确。');
   const { save, log, activity, review } = checked(b.data);
   const topup: TopupState | undefined = (b as Record<string, unknown>).topup === undefined ? undefined : parseTopup((b as Record<string, unknown>).topup);
-  return { data: save, extras: { classLog: log, activity, review, ...(topup ? { topup } : {}) }, exportedAt: b.exportedAt,
+  let labBadges: LabId[] | undefined;
+  if (b.labBadges !== undefined) {
+    if (b.version !== 2 || !obj(b.labBadges) || b.labBadges.version !== 1) throw new Error('实验徽章版本不支持，原有记录未改变。');
+    labBadges = checkedBadgeIds(b.labBadges.ids);
+  }
+  return { data: save, extras: { classLog: log, activity, review, ...(topup ? { topup } : {}), ...(labBadges ? { labBadges } : {}) }, exportedAt: b.exportedAt,
     ignored: Object.keys(b.data as object).filter(k => !(PRACTICE_KEYS as readonly string[]).includes(k)).length };
 }
 export function backupFilename(date = new Date()) {

@@ -1,10 +1,7 @@
 /** 郑州全览文化传媒有限公司 保留所有权利（All Rights Reserved）。 */
-import raw1 from "./own/own-grade1-questions.json" with { type: "json" };
-import raw2 from "./own/own-grade2-questions.json" with { type: "json" };
-import raw3 from "./own/own-grade3-questions.json" with { type: "json" };
-import raw4 from "./own/own-grade4-questions.json" with { type: "json" };
-import raw5 from "./own/own-grade5-questions.json" with { type: "json" };
-import raw6 from "./own/own-grade6-questions.json" with { type: "json" };
+import { clockReadingPrompt } from "./clock-reading.ts";
+import { questionSource } from "./question-source.ts";
+import { makeTopicLoader } from "./question-loader.ts";
 import { normalizeAnswer } from "./practice.ts";
 
 /** 难度（与题库一致） */
@@ -250,6 +247,9 @@ export function explainOwnQuestion(q: OwnQuestion): string {
       return m ? `${m[1]}写作 ${ans}` : `写作 ${ans}`;
     }
     case "choice":
+      // 原题只给锐、直、钝三个选项，不能把“比直角大”当成钝角的完整定义。
+      if (q.id === "own_g2_q061" && ans === "钝角")
+        return "这三个选项中，只有钝角比直角大。钝角大于 90° 且小于 180°。";
       // 有 rule 用 rule；没 rule 的（如可能性“可能/不可能/一定”）退回答案本身，不留空解析。
       return v.rule ?? ans;
     case "choice_compare":
@@ -495,6 +495,13 @@ export function explainOwnQuestion(q: OwnQuestion): string {
       return v.dividend != null && v.divisor != null ? `${v.dividend}÷${v.divisor} 的商是 ${ans} 位数` : "";
     case "elapsed": {
       if (v.start == null || v.end == null) return "";
+      // 生成器的 elapsed 同时存分钟和日期，未保存单位。只认已核对的同月相隔天数问法。
+      if (/月|日|天/.test(q.stem)) {
+        const dates = /^从(\d+)月(\d+)日到(\d+)月(\d+)日，经过了（）天。?$/.exec(q.stem.replace(/\s+/g, ""));
+        if (!dates || dates[1] !== dates[3] || Number(dates[2]) !== v.start || Number(dates[4]) !== v.end ||
+            v.end < v.start || v.end - v.start !== Number(ans)) return "";
+        return `从 ${v.start} 日到 ${v.end} 日，数两个日期之间的间隔：${v.end}－${v.start}＝${ans} 天。`;
+      }
       const fmt = (m: number) => `${Math.floor(m / 60)}时${m % 60}分`;
       return `从 ${fmt(v.start)}到 ${fmt(v.end)}，经过 ${ans} 分钟`;
     }
@@ -552,7 +559,12 @@ export function explainOwnQuestion(q: OwnQuestion): string {
     case "frac_reduce":
       return v.num != null && v.den != null ? `${v.num}/${v.den} 化成最简分数是 ${ans}` : "";
     case "fraction": {
-      if (v.mode === "value") return v.den != null ? `平均分成 ${v.den} 份，每份是 ${ans}` : "";
+      if (v.mode === "value") {
+        if (v.den == null || v.den <= 0 || v.num == null || v.num < 1 || v.num > v.den) return "";
+        const measure = /把\s*1\s*米平均分/.test(q.stem) ? " 米" : "";
+        const unit = `平均分成 ${v.den} 份，每份是 1/${v.den}${measure}`;
+        return v.num === 1 ? unit : `${unit}，取 ${v.num} 份就是 ${ans}${measure}`;
+      }
       if (v.mode === "read") return v.num != null && v.den != null ? `${v.num}/${v.den} 读作 ${ans}` : "";
       if (v.mode === "write") return `写作 ${ans}`;
       return "";
@@ -735,57 +747,52 @@ export function explainOwnQuestion(q: OwnQuestion): string {
  * 四年级 312 道、五年级 256 道、六年级 264 道；每点 4 道，
  * 原创编写与程序生成，All Rights Reserved，见 src/lib/lesson/own/own-README.md）。
  * 每点 4 道按点内顺序标难度：前 2 道基础、第 3 道标准、第 4 道挑战（与原
- * “基础 2 / 标准 1 / 挑战 1”结构一致）。静态导入进
- * 课堂包：离线单文件版和 Service Worker 预缓存都只跟静态依赖，动态 import
- * 的题库块不会被打进离线包。
+ * “基础 2 / 标准 1 / 挑战 1”结构一致）。诊断首题随课程目录，练习按知识点的来源年级加载；
+ * 离线单文件内嵌全部题，安装版按 6 个同源内容哈希分别预缓存。
  * 答案已用验算式逐题核过（见 src/lib/lesson/own/scripts/verify-own-grade1.py～
  * verify-own-grade6.py）。
  */
-const raw = [
-  ...(raw1 as unknown as OwnQuestion[]),
-  ...(raw2 as unknown as OwnQuestion[]),
-  ...(raw3 as unknown as OwnQuestion[]),
-  ...(raw4 as unknown as OwnQuestion[]),
-  ...(raw5 as unknown as OwnQuestion[]),
-  ...(raw6 as unknown as OwnQuestion[]),
-];
-const QUESTION_BANK: TaxonomyQuestion[] = (() => {
-  const indexInPoint = new Map<string, number>();
-  return (raw as unknown as OwnQuestion[]).map((q) => {
-    const i = indexInPoint.get(q.point_id) ?? 0;
-    indexInPoint.set(q.point_id, i + 1);
+function groupQuestions(raw: OwnQuestion[]) {
+  const byTopic = new Map<string, TaxonomyQuestion[]>();
+  for (const q of raw) {
+    let questions = byTopic.get(q.point_id);
+    if (!questions) {
+      questions = [];
+      byTopic.set(q.point_id, questions);
+    }
+    const i = questions.length;
     const difficulty: Difficulty = i <= 1 ? "basic" : i === 2 ? "standard" : "challenge";
     const isChoice = q.kind.startsWith("choice");
     const options = (q.options ?? []).map(String);
     const correct = q.verify?.correct;
-    return {
+    questions.push({
       id: q.id,
       topicId: q.point_id,
       difficulty,
       type: isChoice ? "choice" : "numeric",
-      prompt: q.stem,
+      prompt: clockReadingPrompt(q),
       choices: isChoice ? options.map((text, idx) => ({ key: KEYS[idx] ?? String(idx + 1), text })) : undefined,
       answer: isChoice ? KEYS[correct ?? 0] ?? "A" : String(q.answer),
       explanation: explainOwnQuestion(q),
       verify: null,
       kind: q.kind,
-    };
-  });
-})();
-
-/** 取某知识点的全部题目，按基础 → 标准 → 挑战排好；没有返回 []。 */
-export async function loadTopicQuestions(topicId: string): Promise<TaxonomyQuestion[]> {
-  return QUESTION_BANK.filter((q) => q.topicId === topicId).sort(
-    (a, b) => DIFFICULTY_ORDER[a.difficulty] - DIFFICULTY_ORDER[b.difficulty] || (a.id < b.id ? -1 : 1),
-  );
+    });
+  }
+  for (const questions of byTopic.values()) {
+    questions.sort((a, b) =>
+      DIFFICULTY_ORDER[a.difficulty] - DIFFICULTY_ORDER[b.difficulty] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+  }
+  return byTopic;
 }
 
-/** 同步判断某知识点是否有可练题目（题库是静态导入的，无需异步）。
- *  入口按钮先用它把关：没有题的知识点不给可点的“练一练”按钮，
- *  只显示置灰的“暂无题目”，免得点开空面板。 */
-export function hasTopicQuestions(topicId: string): boolean {
-  return QUESTION_BANK.some((q) => q.topicId === topicId);
-}
+const loader = makeTopicLoader(questionSource, groupQuestions);
+
+/** 返回新数组，调用方重排或删除题目不会污染下一轮。 */
+export const loadTopicQuestions = loader.load;
+
+/** 同步判断是否有题；网络暂时不可用不等于知识点没有题。 */
+export const hasTopicQuestions = loader.has;
 
 /** 正确答案的显示文本：选择题是选项文本，填空题就是答案本身。 */
 export function topicAnswerText(q: TaxonomyQuestion): string {
@@ -841,6 +848,11 @@ export function checkTopicAnswer(q: TaxonomyQuestion, given: string): boolean {
     const expected = parseClockTime(norm(q.answer));
     const actual = parseClockTime(norm(given));
     if (expected && actual) return expected.h === actual.h && expected.m === actual.m && expected.s === actual.s;
+  }
+  // 中文键盘输入的成对全角括号仅适用于数对填空，不影响选择、因数列表或普通数值。
+  if (q.kind === "pos_pair") {
+    const pair = /^（(\d+)[，,](\d+)）$/.exec(normalizeAnswer(given));
+    if (pair) return "(" + pair[1] + "," + pair[2] + ")" === norm(q.answer);
   }
   const answer = norm(given), target = norm(q.answer);
   if (/^-?\d+\/[1-9]\d*$/.test(target) && answer.length <= 120 &&

@@ -23,7 +23,10 @@ try {
     const page = await context.newPage();
     await page.goto(server.base + '/?practice=1');
     await page.frameLocator('#practice-frame').getByText('练习年级', { exact: true }).waitFor();
-    await app(page).waitForFunction(() => !!navigator.serviceWorker.controller);
+    await app(page).waitForFunction(() => {
+    const worker = navigator.serviceWorker.controller;
+    return !!worker && new URL(worker.scriptURL).pathname === '/app/sw.js';
+  });
     await app(page).evaluate(() => { window.__marker = 'still-here'; });
     return page;
   };

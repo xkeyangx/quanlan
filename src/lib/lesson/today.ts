@@ -57,19 +57,27 @@ export function classSummary(log: ClassLog, now: Date): { today: boolean; attemp
 }
 
 /** 从首页跳到课堂并直接打开某节课。只在内存中传递，不写入存档。 */
-let pending: { demo: DemoId; grade: Grade; unit: string } | null = null;
-export function requestLesson(demo: DemoId, grade: Grade, unit = "今日推荐"): void { pending = { demo, grade, unit }; }
+let pending: { demo: DemoId; grade: Grade; unit: string; unitHint?: string } | null = null;
+export function requestLesson(demo: DemoId, grade: Grade, unit = "今日推荐", unitHint?: string): void {
+  pending = unitHint ? { demo, grade, unit, unitHint } : { demo, grade, unit };
+}
 export function peekLesson() { return pending; }
 export function clearLesson(): void { pending = null; }
 
 /** 外部链接直达某节课：?lesson=decimal-div&grade=5。年级不适用时取这节课的第一个年级；无效参数返回 null。 */
-export function lessonFromSearch(search: string): { demo: DemoId; grade: Grade } | null {
+export function lessonFromSearch(search: string): { demo: DemoId; grade: Grade; unitHint?: string } | null {
   const q = new URLSearchParams(search);
   const demo = q.get("lesson");
   if (!isDemoId(demo)) return null;
   const g = Number(q.get("grade"));
   const grades = DEMOS[demo].grades;
-  return { demo, grade: (grades.includes(g as Grade) ? g : grades[0]) as Grade };
+  const grade = (grades.includes(g as Grade) ? g : grades[0]) as Grade;
+  // 普通推荐链接不变。课程目录随课堂按需加载，实际单元关系由课堂再核验。
+  const unitHint = q.get("unit");
+  if (unitHint && q.get("grade") === String(grade) && /^pep(?:24)?-[1-6][ab]-[1-9][0-9]?$/.test(unitHint)) {
+    return { demo, grade, unitHint };
+  }
+  return { demo, grade };
 }
 
 export const LABS_TITLE = "AI 科学小实验";

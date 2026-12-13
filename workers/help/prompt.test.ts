@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-ignore JS module
 import {SYSTEM_PROMPT, TOPUP_GUIDANCE} from './prompt.js';
-test('site usage guidance',()=>{for(const s of ['「开始练习」','「练习年级」','学期','「学情」','「导出备份」','「导入备份」','「确认导入」','不会合并','hello@yanghat.cn'])assert.ok(SYSTEM_PROMPT.includes(s),s);});
+test('site usage guidance',()=>{for(const s of ['「开始练习」','「每日一练」','「再练一组」','「练习年级」','「题库」','「找课」','「换年级 / 教材」','学期','「学情」','「导出备份」','「导入备份」','「确认导入」','不会合并','hello@yanghat.cn'])assert.ok(SYSTEM_PROMPT.includes(s),s);});
 test('充值关闭且不提供付款步骤',()=>{
   assert.ok(SYSTEM_PROMPT.includes(TOPUP_GUIDANCE));
   assert.equal(SYSTEM_PROMPT.split(TOPUP_GUIDANCE).length,2);

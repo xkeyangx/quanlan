@@ -1,7 +1,7 @@
 /** 郑州全览文化传媒有限公司 保留所有权利（All Rights Reserved）。 */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { checkTopicAnswer, explainOwnQuestion, loadTopicQuestions, topicAnswerText, type OwnQuestion, type TaxonomyQuestion } from "./taxonomy-questions.ts";
+import { checkTopicAnswer, explainOwnQuestion, hasTopicQuestions, loadTopicQuestions, topicAnswerText, type OwnQuestion, type TaxonomyQuestion } from "./taxonomy-questions.ts";
 import raw1 from "./own/own-grade1-questions.json" with { type: "json" };
 import raw2 from "./own/own-grade2-questions.json" with { type: "json" };
 import raw3 from "./own/own-grade3-questions.json" with { type: "json" };
@@ -77,6 +77,19 @@ describe("taxonomy-questions", () => {
     let total = 0;
     for (const t of TAXONOMY_TOPICS) total += (await loadTopicQuestions(t.id)).length;
     assert.equal(total, 1712);
+  });
+  it("入口可练状态与取题一致；重排或清空返回数组不影响再次打开", async () => {
+    for (const { id } of TAXONOMY_TOPICS) {
+      const first = await loadTopicQuestions(id);
+      assert.equal(hasTopicQuestions(id), first.length > 0, id);
+      const ids = first.map(q => q.id);
+      first.reverse().pop();
+      assert.deepEqual((await loadTopicQuestions(id)).map(q => q.id), ids, id);
+    }
+    for (const id of ["", "missing", "__proto__", "constructor"]) {
+      assert.equal(hasTopicQuestions(id), false);
+      assert.deepEqual(await loadTopicQuestions(id), []);
+    }
   });
   it("不存在的知识点返回空数组", async () => {
     assert.deepEqual(await loadTopicQuestions("own_nope"), []);

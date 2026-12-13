@@ -40,7 +40,10 @@ try {
   await frame.getByText('练习年级', { exact: true }).waitFor();
   const app = () => page.frames().find((f) => new URL(f.url()).pathname.startsWith('/app/'));
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-  await app().waitForFunction(() => !!navigator.serviceWorker.controller);
+  await app().waitForFunction(() => {
+    const worker = navigator.serviceWorker.controller;
+    return !!worker && new URL(worker.scriptURL).pathname === '/app/sw.js';
+  });
   assert.ok(await app().evaluate(async (c) => !!(await caches.match('./' + c)), chunk), '课堂块已在 SW 缓存');
   await context.setOffline(true);
   await page.reload();

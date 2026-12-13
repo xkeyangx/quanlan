@@ -1,6 +1,7 @@
 import { track } from "@/lib/telemetry";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { createPracticeBackup, readPracticeBackup, backupFilename, BACKUP_LIMIT, type PracticeImport } from "@/lib/math/practice-backup";
+import { LAB_BADGES_KEY } from "@/lib/lesson/exploration-labs";
 import { CLASS_LOG_KEY } from "@/lib/lesson/class-log";
 import { ACTIVITY_KEY } from "@/lib/activity";
 import { REVIEW_CONTENT_KEY, REVIEW_SCHEDULE_KEY } from "@/lib/math/review";
@@ -36,9 +37,9 @@ export function Backup() {
     try {
       const store = window.localStorage;
       if (storageBlocked) throw new Error("存档无法完整读取，请先下载原始存档。");
-      const { state, classLog, activity } = await useMath.getState().backupSnapshot();
+      const { state, classLog, activity, labBadges } = await useMath.getState().backupSnapshot();
       const data: Record<string, unknown> = { [SAVE_KEY]: state, [CLASS_LOG_KEY]: classLog, [ACTIVITY_KEY]: activity,
-        [REVIEW_CONTENT_KEY]: state.reviewData.content, [REVIEW_SCHEDULE_KEY]: state.reviewData.schedule };
+        [LAB_BADGES_KEY]: labBadges, [REVIEW_CONTENT_KEY]: state.reviewData.content, [REVIEW_SCHEDULE_KEY]: state.reviewData.schedule };
       // 点数余额和充值订单仍可导出，导入时保留本机的记录。
       // 读不懂就报错，不静默丢掉已付款的订单。
       const topupRaw = store.getItem(TOPUP_KEY);

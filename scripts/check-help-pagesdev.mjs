@@ -40,7 +40,7 @@ try {
   const db=new DatabaseSync(join(d1Dir,file),{readOnly:true});
   console.log(safe(JSON.stringify(db.prepare('SELECT day, micro FROM help_spend').all())));console.log(safe(JSON.stringify(db.prepare('SELECT minute, calls FROM help_minute').all())));db.close();
  }else{
-  const r=await check(await fetch(base+'/api/help',request()),200);const body=await r.json();assert.equal(body.v,1);assert.equal(body.source,'fallback');assert.equal(body.reason,'faq');assert.match(body.answer,/开始今天的练习/);console.log('PASS valid help POST → site FAQ with upstream disabled');
+  const r=await check(await fetch(base+'/api/help',request()),200);const body=await r.json();assert.equal(body.v,1);assert.equal(body.source,'fallback');assert.equal(body.reason,'faq');assert.match(body.answer,/官网首页点「开始练习」.*「每日一练」里点「开始练习」/);console.log('PASS valid help POST → site FAQ with upstream disabled');
   assert.equal((await check(await fetch(base+'/api/help'),405)).headers.get('allow'),'POST');
   await check(await fetch(base+'/api/help',request(undefined,{headers:{Origin:'https://other.example','Content-Type':'application/json'}})),403);
   await check(await fetch(base+'/api/help',request(undefined,{headers:{Origin:base,'Content-Type':'text/plain'}})),415);

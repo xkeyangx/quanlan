@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
+import { LAB_BADGES_KEY, labIDs, readLabBadges, saveLabBadge } from "../lib/lesson/exploration-labs.ts";
 import { ACTIVITY_KEY } from "../lib/activity.ts";
 import { CLASS_LOG_KEY } from "../lib/lesson/class-log.ts";
 import { todayStamp } from "../lib/math/progress.ts";
@@ -266,4 +267,110 @@ test("同题重复提交时主档与每日题数只记录一次", () => {
   assert.equal(read(SAVE_KEY).revision, 1);
   assert.deepEqual(read(SAVE_KEY).stats, { answered: 1, correct: 1 });
   assert.deepEqual(read(ACTIVITY_KEY)[todayStamp()], { n: 1, ok: 1 });
+});
+
+function badgeFile(ids: unknown = ["shape", "privacy"]) {
+  return createPracticeBackup({
+    [SAVE_KEY]: { ...emptyPersist(), stats: { answered: 7, correct: 5 } },
+    [CLASS_LOG_KEY]: { "make-ten": { attempts: 3, correct: 2, lastAt: 1 } },
+    [ACTIVITY_KEY]: {}, [REVIEW_CONTENT_KEY]: {}, [REVIEW_SCHEDULE_KEY]: {},
+    [LAB_BADGES_KEY]: ids,
+  }, "null");
+}
+
+test("徽章扩展独立版本化，五键不变，全量往返去重，刷新后仍在", async () => {
+  storage.set(LAB_BADGES_KEY, JSON.stringify([...labIDs, "shape"]));
+  const t = open();
+  const snapshot = await t.getState().backupSnapshot();
+  const file = badgeFile(snapshot.labBadges);
+  assert.equal(file.version, 2);
+  assert.equal(Object.keys(file.data).length, 5);
+  assert.deepEqual(file.labBadges, { version: 1, ids: labIDs });
+  storage = new Map();
+  const { data, extras } = readPracticeBackup(JSON.stringify(file));
+  assert.equal(await open().getState().restore(data, extras), true);
+  assert.equal(open().getState().stats.answered, 7);
+  assert.equal(read(CLASS_LOG_KEY)["make-ten"].attempts, 3);
+  assert.deepEqual(readLabBadges(localStorage), labIDs);
+});
+
+test("读档预览不落盘，确认前另页新获徽章按最新并集保留；重复导入不写徽章", async () => {
+  storage.set(LAB_BADGES_KEY, '["turtle"]');
+  const tab = open();
+  const before = new Map(storage);
+  const { data, extras } = readPracticeBackup(JSON.stringify(badgeFile()));
+  assert.deepEqual(storage, before);
+  assert.equal(attempted.length, 0);
+  saveLabBadge(localStorage, "heat");
+  assert.equal(await tab.getState().restore(data, extras), true);
+  assert.deepEqual(readLabBadges(localStorage), ["shape", "privacy", "heat", "turtle"]);
+  attempted.length = 0;
+  assert.equal(await tab.getState().restore(data, extras), true);
+  assert.ok(!attempted.includes(LAB_BADGES_KEY));
+});
+
+test("无徽章旧档和空扩展不清空、不规范化本机已有字节", async () => {
+  const raw = '[ "privacy", "shape" ]';
+  storage.set(LAB_BADGES_KEY, raw);
+  const file = badgeFile([]);
+  assert.ok(!Object.hasOwn(file, "labBadges"));
+  for (const candidate of [
+    { app: "kaiqiao", format: 1, data: emptyPersist() },
+    { ...file, version: 1 }, file, { ...file, labBadges: { version: 1, ids: [] } },
+  ]) {
+    const { data, extras } = readPracticeBackup(JSON.stringify(candidate));
+    assert.equal(await open().getState().restore(data, extras), true);
+    assert.equal(storage.get(LAB_BADGES_KEY), raw);
+    assert.ok(!attempted.includes(LAB_BADGES_KEY));
+  }
+});
+
+test("徽章扩展损坏、未知版本或夹带非白名单值时拒绝，练习与课堂不写入", () => {
+  for (const labBadges of [null, [], {}, { version: 2, ids: [] }, { version: 1, ids: null },
+    { version: 1, ids: ["shape", "unknown"] }, { version: 1, ids: [1] }, { version: 1, ids: [{}] }]) {
+    assert.throws(() => readPracticeBackup(JSON.stringify({ ...badgeFile(), labBadges })), /徽章/);
+  }
+  assert.throws(() => badgeFile(["shape", "unknown"]), /徽章/);
+  assert.equal(attempted.length, 0);
+});
+
+test("本机徽章损坏或来自更新版本，不能当空集覆盖", async () => {
+  const { data, extras } = readPracticeBackup(JSON.stringify(badgeFile()));
+  for (const raw of ["{", '["future-lab"]', "{}"]) {
+    storage.set(LAB_BADGES_KEY, raw);
+    const t = open();
+    assert.throws(() => t.getState().backupSnapshot(), /徽章/);
+    assert.equal(await t.getState().restore(data, extras), false);
+    assert.equal(storage.get(LAB_BADGES_KEY), raw);
+    assert.equal(attempted.length, 0);
+  }
+});
+
+test("写徽章配额失败，练习、同代际和侧账整体回滚", async () => {
+  const t = open();
+  storage.set(LAB_BADGES_KEY, '["heat"]');
+  const before = new Map(storage);
+  const { data, extras } = readPracticeBackup(JSON.stringify(badgeFile()));
+  failKey = LAB_BADGES_KEY;
+  assert.equal(await t.getState().restore(data, extras), false);
+  assert.ok(attempted.includes(LAB_BADGES_KEY));
+  assert.deepEqual(storage, before);
+  assert.equal(t.getState().archiveEpoch, 0);
+});
+
+test("恢复正在写侧账时另一页得到新徽章，主档与侧账回滚、并发徽章原样保留", async () => {
+  const t = open();
+  storage.set(LAB_BADGES_KEY, '["heat"]');
+  const before = new Map(storage);
+  const { data, extras } = readPracticeBackup(JSON.stringify(badgeFile()));
+  const original = localStorage.setItem;
+  localStorage.setItem = (k, v) => {
+    original(k, v);
+    if (k === CLASS_LOG_KEY) storage.set(LAB_BADGES_KEY, '["heat","parity"]');
+  };
+  assert.equal(await t.getState().restore(data, extras), false);
+  assert.equal(t.getState().archiveStale, true);
+  before.set(LAB_BADGES_KEY, '["heat","parity"]');
+  assert.deepEqual(storage, before);
+  assert.ok(!attempted.includes(LAB_BADGES_KEY));
 });

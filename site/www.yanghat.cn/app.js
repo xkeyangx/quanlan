@@ -75,78 +75,68 @@ if (next && ["#demo-answer", ".equation", "#demo-explanation", "#demo-button-lab
   next.addEventListener('click', () => { step = (step + 1) % steps.length; render(); });
 }
 
-// 动画演示：只在进入视口时自动播放；可暂停，章节可跳转；减弱动效时不自动播放，直接显示每段的完成画面。
-const stage = document.querySelector('#promo-stage');
-const toggle = document.querySelector('#promo-toggle');
-if (stage && toggle && stage.querySelectorAll('.scene').length === stage.querySelectorAll('.promo-progress i').length) {
-  const scenes = [...stage.querySelectorAll('.scene')];
-  const bars = [...stage.querySelectorAll('.promo-progress i')];
-  const chapters = [...document.querySelectorAll('[data-promo-scene]')];
-  const durations = scenes.map(scene => Number(scene.dataset.duration) || 5000);
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let index = 0, elapsed = 0, last = 0, frame = 0, visible = false, held = reduceMotion.matches;
+// 动画演示：仅在明确点击播放后加载视频；音量开关不触发下载。
+const film = document.querySelector('#promo-film');
+if (film) {
+  const cover = document.querySelector('#promo-cover');
+  const play = document.querySelector('#promo-toggle');
+  const sound = document.querySelector('#promo-mute');
+  const status = document.querySelector('#promo-status');
+  const steps = document.querySelector('#promo-steps');
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const pref = 'quanlan:motion-muted:v1';
+  try { film.muted = localStorage.getItem(pref) !== '0'; } catch { film.muted = true; }
   function paint() {
-    bars.forEach((bar, i) => bar.style.setProperty('--p', i < index ? 1 : i > index ? 0 : Math.min(elapsed / durations[index], 1)));
+    play.textContent = film.ended ? '重播' : film.paused ? '播放' : '暂停';
+    sound.textContent = film.muted ? '打开声音' : '静音';
+    sound.setAttribute('aria-pressed',String(!film.muted));
   }
-  function show(next) {
-    index = (next + scenes.length) % scenes.length;
-    elapsed = 0;
-    // 旧段直接藏起来，不跟新段做 0.45 秒交叉淡入淡出，否则两段文字会短暂重叠。
-    scenes.forEach(scene => { scene.classList.remove('is-current'); scene.style.visibility = 'hidden'; });
-    void stage.getBoundingClientRect(); // 重新挂上 is-current 以从头播放本段动画
-    scenes[index].style.visibility = '';
-    scenes[index].classList.add('is-current');
-    chapters.forEach(button => {
-      if (Number(button.dataset.promoScene) === index) button.setAttribute('aria-current', 'step');
-      else button.removeAttribute('aria-current');
+  function failed() {
+    status.textContent = '视频暂时无法播放，请看分步图解。';
+    steps.open = true;
+  }
+  function toggleFilm() {
+    if (!film.paused) return film.pause();
+    if (!film.hasAttribute('src') || film.error) {
+      film.src = film.dataset.src;
+      film.hidden = play.hidden = false;
+      cover.hidden = true;
+      if (document.activeElement === cover) play.focus({preventScroll:true});
+    }
+    status.textContent = '';
+    film.play().catch(e => {
+      if (e.name === 'NotAllowedError') status.textContent = '请轻点画面播放。';
+      else if (e.name !== 'AbortError') failed();
     });
+  }
+  cover.addEventListener('click',toggleFilm);
+  play.addEventListener('click',toggleFilm);
+  sound.addEventListener('click',() => { film.muted = !film.muted; paint(); });
+  film.addEventListener('volumechange',() => {
+    try { localStorage.setItem(pref,film.muted ? '1' : '0'); } catch { /* 仅本次有效 */ }
     paint();
-  }
-  function tick(now) {
-    elapsed += now - last;
-    last = now;
-    if (elapsed >= durations[index]) show(index + 1);
-    paint();
-    frame = requestAnimationFrame(tick);
-  }
-  function sync() {
-    const running = visible && !held && !document.hidden;
-    stage.classList.toggle('is-paused', !running);
-    stage.classList.toggle('is-held', held);
-    toggle.setAttribute('aria-label', held ? '播放动画' : '暂停动画');
-    cancelAnimationFrame(frame);
-    if (running) {
-      last = performance.now();
-      frame = requestAnimationFrame(tick);
-    }
-  }
-  toggle.addEventListener('click', () => {
-    held = !held;
-    if (!held && stage.classList.contains('is-static')) {
-      stage.classList.remove('is-static');
-      show(index);
-    }
-    sync();
   });
-  chapters.forEach(button => button.addEventListener('click', () => {
-    // 暂停时跳章节直接显示该段完成画面；播放中则从该段开头继续播。
-    stage.classList.toggle('is-static', held);
-    show(Number(button.dataset.promoScene));
-    sync();
-  }));
-  document.addEventListener('visibilitychange', sync);
-  if ('IntersectionObserver' in window) {
-    new IntersectionObserver(entries => {
-      visible = entries[entries.length - 1].isIntersecting;
-      sync();
-    }, { threshold: 0.35 }).observe(stage);
-  } else {
-    visible = true;
+  for (const event of ['play','pause','ended']) film.addEventListener(event,paint);
+  film.addEventListener('error',failed);
+  steps.addEventListener('toggle',() => { if (steps.open) film.pause(); });
+  document.addEventListener('visibilitychange',() => { if (document.hidden) film.pause(); });
+  function adaptMotion() { if (motion.matches) { film.pause(); steps.open = true; } }
+  motion.addEventListener?.('change',adaptMotion);
+  const cut = document.querySelector('#promo-cut');
+  function classify() {
+    let found = 0, missed = 0;
+    for (const card of document.querySelectorAll('#promo-lab [data-score]')) {
+      const hit = Number(card.dataset.score) >= cut.valueAsNumber;
+      const target = card.hasAttribute('data-target');
+      card.dataset.hit = hit ? (target ? '找对' : '误报') : '未提醒';
+      if (hit) target ? found++ : missed++;
+    }
+    document.querySelector('#promo-score').textContent = cut.value + ' 分';
+    document.querySelector('#promo-total').textContent = '找对 ' + found + ' 张，误报 ' + missed + ' 张';
   }
-  stage.classList.add('is-live');
-  stage.classList.toggle('is-static', held);
-  toggle.hidden = false;
-  show(held ? scenes.length - 1 : 0);
-  sync();
+  cut.addEventListener('input',classify);
+  classify();
+  adaptMotion();
+  paint();
 }
 }

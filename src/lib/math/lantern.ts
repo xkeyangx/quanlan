@@ -1,3 +1,4 @@
+import { isStamp, count, rec } from "./save-guards.ts";
 import { shiftStamp } from "./progress.ts";
 
 /**
@@ -69,19 +70,6 @@ function daysBetween(a: string, b: string): number {
 
 function freshDay(date: string, wrongTotal: number): LanternDay {
   return { date, counted: 0, fast: 0, wrongFixed: 0, wrongAtDayStart: wrongTotal, lit: false, litAfter21: false };
-}
-
-function isStamp(x: unknown): x is string {
-  if (x === "") return true;
-  if (typeof x !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(x)) return false;
-  const date = new Date(`${x}T12:00:00Z`);
-  return !Number.isNaN(+date) && date.toISOString().slice(0, 10) === x;
-}
-function count(x: unknown, max = Number.MAX_SAFE_INTEGER): x is number {
-  return typeof x === "number" && Number.isSafeInteger(x) && x >= 0 && x <= max;
-}
-function rec(x: unknown): x is Record<string, unknown> {
-  return !!x && typeof x === "object" && !Array.isArray(x);
 }
 
 /** 严格校验：形状不对返回 null。旧存档没有 lantern 字段时由调用方保留本机原样（即空灯笼）。 */

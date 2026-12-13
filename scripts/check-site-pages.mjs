@@ -42,7 +42,7 @@ try{
     const units = [PEP_MATH, JK_SCIENCE].flatMap(edition => ['上','下'].flatMap(term => resolveUnits(edition,grade,term).units));
     const destinations = await page.locator('.catalog-list li').evaluateAll(items => items.map(item =>
       [...new Set(Array.from(item.querySelectorAll('a'), a => a.getAttribute('href')))]));
-    assert.deepEqual(destinations, units.map(unit => (unit.demos ?? []).map(id => `/?practice=1&lesson=${id}&grade=${grade}`)));
+    assert.deepEqual(destinations, units.map(unit => (unit.demos ?? []).map(id => `/?practice=1&lesson=${id}&grade=${grade}${unit.id.startsWith("pep") ? "&unit=" + unit.id : ""}`)));
     await page.getByRole('link',{name:`进入${['','一','二','三','四','五','六'][grade]}年级练习`,exact:true}).click();
     await page.frameLocator('#practice-frame').locator('#grade').waitFor();assert.equal(await page.frameLocator('#practice-frame').locator('#grade').inputValue(),String(grade));
     await page.goto(server.base+target);
@@ -72,7 +72,7 @@ try{
  await page.emulateMedia({reducedMotion:'reduce'});await page.goto(server.base);assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).scrollBehavior),'auto');
  await page.locator('#demo-next').focus();await page.keyboard.press('Enter');await page.keyboard.press('Space');assert.equal(await page.locator('#demo-answer').innerText(),'13');
  assert.equal(await page.locator('#demo-next').evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
- assert.ok(await page.locator('#promo-stage').evaluate(n=>n.classList.contains('is-held')&&n.classList.contains('is-static')&&n.querySelector('.scene-end').classList.contains('is-current')),'减弱动效时动画演示不自动播放');
+ assert.ok(await page.locator('#promo-film').evaluate(v=>v.paused&&!v.hasAttribute('src')&&document.querySelector('#promo-steps').open),'减弱动效时不自动播放，直接显示分步图解');
  assert.deepEqual(external,[]);assert.deepEqual(errors,[]);assert.deepEqual(dialogs,[]);
  assertSameOriginMetrics(events,server.base);
  assert.match(await readFile('site/www.yanghat.cn/metrics-config.js','utf8'),/export default "\/e"/);

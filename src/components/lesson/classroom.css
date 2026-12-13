@@ -93,3 +93,19 @@
 .fraction-check .transfer-feedback{display:block;scroll-margin-block:50px 10px;margin:0}
 .fraction-check [role=status]:empty{margin:0}
 .fraction-check .transfer-feedback svg{display:block;margin:6px auto 0}
+
+/* 折叠区只改直接子键，不能把弹窗内的「接着看」也染成白底。 */
+.more-films{margin-top:6px;color:#234637}
+.more-films > summary,.more-films > button{min-height:44px;padding:10px 12px;font-size:16px;cursor:pointer}
+.more-films > button{background:#fffefa;display:flex;align-items:center;gap:10px;text-align:left;border-radius:12px;width:100%;margin-top:6px}
+.more-films > button strong,.more-films > button small{display:block}
+.more-films > button svg{width:18px;height:18px;flex:none}
+.more-films > :focus-visible{outline:3px solid #206245;outline-offset:2px}
+.film-controls{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px;margin:0 auto 12px}
+.film-controls button{padding:6px 14px;min-height:44px;border-radius:22px;background:#285847;color:#fff;font-weight:650;font-size:16px}
+.film-controls button:focus-visible{outline:3px solid #144436;outline-offset:2px}
+.film-controls[data-step]{gap:6px}
+.film-controls[data-step] button{padding-inline:6px;min-width:44px}
+.film-controls button[aria-pressed=false]{background:#ffdf88;color:#503500}
+.film-controls button[aria-pressed=true]{background:#d6ebd6;color:#163e31}
+@media(max-width:375px){.film-controls button{padding:6px 10px}.film-controls{gap:6px}}

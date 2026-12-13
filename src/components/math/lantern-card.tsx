@@ -2,7 +2,7 @@ import { lanternView } from "@/lib/math/lantern";
 import { todayStamp } from "@/lib/math/progress";
 import { useMath } from "@/store/math";
 import { Mascot } from "./mascot";
-import { useNow } from "./pages";
+import { useNow } from "./week-card";
 import { ParentZone } from "./wish-zone";
 
 /** 首页小灯笼卡片：本周点亮、累计点亮、灯笼串、护灯罩、灯笼盒、家长区入口。 */

@@ -68,7 +68,7 @@ try {
     const send=async(q,messages,source='ai')=>{
      expected=messages;replySource=source;await dialog.getByLabel('你的问题').fill(q);
      await dialog.getByRole('button',{name:'发送',exact:true}).click();assert.ok(await dialog.getByRole('button',{name:'发送',exact:true}).isDisabled());
-     await dialog.getByRole('status').filter({hasText:source==='fallback'?'在首页点「开始今天的练习」':aiAnswer}).waitFor();
+     await dialog.getByRole('status').filter({hasText:source==='fallback'?'在「每日一练」里点「开始练习」':aiAnswer}).waitFor();
      assert.ok(await dialog.getByRole('button',{name:'发送',exact:true}).isEnabled());
      assert.equal(await dialog.getByLabel('你的问题').inputValue(),'');assert.equal(await dialog.locator('b').count(),0);
     };

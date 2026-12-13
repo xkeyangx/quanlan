@@ -1,3 +1,4 @@
+import { isStamp as stamp, count, rec as record } from "./save-guards.ts";
 import { parseReview, type ReviewData } from "./review.ts";
 import { activityForBackup, type Activity } from "../activity.ts";
 import { classLogForBackup, type ClassLogEntry } from "../lesson/class-log.ts";
@@ -41,20 +42,8 @@ export const emptyPersist = (): PersistShape => ({
   stats: { answered: 0, correct: 0 }, muted: false, skillStats: {}, sprintBest: 0, lantern: emptyLantern(), wishes: emptyWishes(),
 });
 
-function record(x: unknown): x is Record<string, unknown> {
-  return !!x && typeof x === "object" && !Array.isArray(x);
-}
-function count(x: unknown, max = Number.MAX_SAFE_INTEGER): x is number {
-  return typeof x === "number" && Number.isSafeInteger(x) && x >= 0 && x <= max;
-}
 function text(x: unknown, limit = 2000): x is string {
   return typeof x === "string" && x.length <= limit;
-}
-function stamp(x: unknown): x is string {
-  if (x === "") return true;
-  if (typeof x !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(x)) return false;
-  const date = new Date(`${x}T12:00:00Z`);
-  return !Number.isNaN(+date) && date.toISOString().slice(0, 10) === x;
 }
 function invalid(): never { throw new Error("存档格式不正确，原有记录未被替换。"); }
 

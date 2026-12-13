@@ -24,6 +24,12 @@ try {
 function request(body){return new Request('https://www.yanghat.cn/api/help',{method:'POST',headers:{Origin:'https://www.yanghat.cn','Content-Type':'application/json'},body:JSON.stringify(body)});}
 const faq=await onRequest({request:request({v:1,q:'怎么开始？'}),env:{}});
 assert.equal(faq.status,200);
-assert.deepEqual(await faq.json(),{v:1,source:'fallback',reason:'faq',answer:'在首页点「开始今天的练习」，再选年级和题型。这里适合小学一至六年级的孩子。'});
+assert.deepEqual(await faq.json(),{v:1,source:'fallback',reason:'faq',answer:'官网首页点「开始练习」，也可以直接点自己的年级（一至六年级）。在「每日一练」里点「开始练习」，今天练过就点「再练一组」。换年级点顶部的年级名，想自己选题就点「题库」。'});
+// 注册常见问题要与官网展示文案一致；付费、隐私等匹配顺序由 handler 单测覆盖。
+const free=await onRequest({request:request({v:2,messages:[{role:'user',content:'练习需要注册吗？'}]}),env:{}});
+const home=await readFile('site/www.yanghat.cn/index.html','utf8');
+const schema=JSON.parse(home.match(/id="faq-schema">([\s\S]*?)<\/script>/)[1]);
+const registration=schema.mainEntity.find(item=>item.name==='要注册吗？');
+assert.deepEqual(await free.json(),{v:1,source:'fallback',reason:'faq',answer:registration.acceptedAnswer.text});
 const bad=await onRequest({request:request({v:1}),env:{}});assert.equal(bad.status,400);assert.equal(await bad.text(),'');
 console.log('PASS help direct Pages entry accept/reject');
