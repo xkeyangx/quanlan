@@ -1,0 +1,51 @@
+/* 保持每段 2 格的物理宽度不变：6 格容器中，1 米是 5 格加 4 个间隙。 */
+.ribbon-player[hidden]{display:none}
+.ribbon-enter,.ribbon-lab button{min-height:46px;min-width:44px;padding:8px 10px;border-radius:14px;font-size:16px;line-height:1.4;font-weight:650;touch-action:manipulation}
+.ribbon-lab button{background:#fffefa;color:#195c49;border:1px solid #bfd5c8}
+.ribbon-enter,.ribbon-actions>button:only-child{display:block;width:100%;background:#17654d;color:white;border-color:#17654d}
+.ribbon-enter:focus-visible,.ribbon-lab :is(button,h3):focus-visible{outline:3px solid #99620d;outline-offset:3px}
+.ribbon-lab{margin:12px auto 0;max-width:460px;font-size:16px;line-height:1.5;color:#173e35}
+.ribbon-lab nav,.ribbon-actions,.ribbon-tools,.ribbon-measure,.ribbon-jars{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.ribbon-lab nav span{flex:1;white-space:nowrap;font-size:14px;padding:5px 0;text-align:center;color:#52645d;border-top:4px solid #dfe8df}
+.ribbon-lab nav span[aria-current]{font-weight:700;color:#126348;border-color:#11805e}
+.ribbon-lab h3{font-size:clamp(21px,6vw,26px);line-height:1.32;margin:9px 0;scroll-margin-top:62px;font-weight:700}
+.ribbon-lab p{margin:4px 0 12px}
+.ribbon-card{padding:12px 12px 14px;background:#fffefa;border:1px solid #dce5d1;border-radius:20px}
+.ribbon-length{width:calc(83.333333% - .5px)}
+.ribbon-ruler{display:flex;align-items:center;gap:6px;color:#45675b;font-size:14px;font-weight:650;margin:0 0 6px}
+.ribbon-ruler::before,.ribbon-ruler::after{content:"";height:9px;flex:1;border-left:2px solid;background:linear-gradient(#698678,#698678) center/100% 1.5px no-repeat}
+.ribbon-ruler::after{border:0;border-right:2px solid}
+.ribbon-strip{display:grid;gap:3px;height:35px;margin:5px 0}
+.ribbon-strip>span{display:grid;place-items:center;background:#eef3ec;border-radius:8px;box-shadow:inset 0 0 0 1px #dbe7dd;font-size:17px;font-weight:700;line-height:1}
+.ribbon-strip .d0,.ribbon-strip .d1,.ribbon-strip .d2,.ribbon-strip .water{color:white;box-shadow:inset 0 -4px #0002;text-shadow:0 1px 3px #0003}
+.ribbon-strip .d0{background:#1f8068}.ribbon-strip .d1{background:#b95532}.ribbon-strip .d2{background:#486daf}.ribbon-strip .water{background:#256495}
+.ribbon-strip .used{color:#476757}
+.ribbon-lab .ribbon-piece{padding:0;border:0;position:relative;display:block;width:calc(120% + .6px);border-radius:10px;background:#fffefa}
+.ribbon-piece .ribbon-strip{margin:0;width:calc(83.333333% - .5px);outline:2px solid #19775a;outline-offset:2px;border-radius:8px}
+.ribbon-piece>span:last-child{position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:13px;width:16%;color:#145e47;white-space:nowrap}
+.ribbon-lab[data-phase="1"] .ribbon-measure{margin-top:13px;border-top:1px solid #dfe7db;padding-top:11px}
+.ribbon-frac{display:inline-flex;flex-flow:column;align-items:center;vertical-align:middle;line-height:1.04;font-weight:700;min-width:1.1em;margin:0 .12em}
+.ribbon-frac span:first-child{border-bottom:2px solid;min-width:100%;padding:0 2px 3px;text-align:center}
+.ribbon-frac span+span{padding-top:2px}
+.ribbon-sum{display:flex;gap:5px;justify-content:center;align-items:center;margin:12px auto;font-size:19px;font-weight:bold;color:#185840}
+.ribbon-jars{justify-content:center;gap:10px;margin:8px 0 16px}
+.ribbon-jars>span{width:28%;border:2px solid #5b99b9;border-top:0;border-radius:2px 2px 15px 15px;background:linear-gradient(to top,#bbe5ff 28.571%,transparent 28.571%);position:relative;height:92px;display:grid;place-items:center}
+.ribbon-jars>span::before{content:"";position:absolute;left:0;bottom:0;width:8px;height:100%;background:repeating-linear-gradient(to top,transparent 0 calc(100% / 7 - 1.5px),#4383ab calc(100% / 7 - 1.5px) calc(100% / 7))}
+.ribbon-jars b{margin:0 0 20px 5px;color:#234864}
+.ribbon-card p[role=status]{margin:10px 0 0;background:#e2f3e8;color:#175239;min-height:48px;padding:10px 12px;border-radius:14px}
+.ribbon-card p.ribbon-retry[role=status]{background:#fff0cd;color:#7c441a}
+.ribbon-actions:not(:empty),.ribbon-tools{margin-top:10px}
+.ribbon-actions>button,.ribbon-tools>button{flex:1;padding-inline:4px;min-height:52px}
+.ribbon-tools>button{font-size:15px;min-height:46px}
+@media(prefers-reduced-motion:no-preference){
+  .ribbon-strip .arriving{animation:ribbon-in .36s ease-out both}
+  @keyframes ribbon-in{0%{opacity:.5;transform:translateY(-3px) scale(.8)}65%{transform:translateY(1px) scale(1.07,.93)}100%{opacity:1;transform:none}}
+}
+
+
+.ribbon-transport{display:flex;align-items:center;gap:8px;margin:0 0 8px;color:#173e35;font-size:14px}
+.ribbon-transport input{flex:1;min-width:44px;width:100%;height:44px;accent-color:#17654d;cursor:pointer;touch-action:pan-y}
+.ribbon-transport button{min-height:44px;min-width:56px;padding:6px 10px;border-radius:12px;background:#e2eddf;color:#185540;font-weight:650}
+.ribbon-transport span{min-width:46px;font-variant-numeric:tabular-nums;text-align:center}
+.ribbon-player video{margin-bottom:4px;max-height:min(55dvh,calc(100vw * 1.38));object-fit:contain}
+.ribbon-player .lesson-video-player{width:auto;max-width:100%}

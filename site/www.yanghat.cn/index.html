@@ -39,7 +39,7 @@
       var hash = /^[1-6]$/.test(hashGrade) ? "#grade=" + hashGrade : "";
       window.__kaiqiaoSrc = "/app/" + (inner.toString() ? "?" + inner.toString() : "") + hash;
       // 练习应用的入口脚本和样式先并行下载，不等本页样式表；文件名由 scripts/sync-app-to-site.mjs 构建时写入。
-      var APP_ENTRY = ["/app/assets/index-Dqw6w5f_.js","/app/assets/index-DWlJoBMq.css"];
+      var APP_ENTRY = ["/app/assets/index-Cdwqh9Gf.js","/app/assets/index-CHL5CRVn.css"];
       APP_ENTRY.forEach(function (href) {
         var link = document.createElement("link");
         link.rel = "preload";
@@ -60,8 +60,8 @@
     @media(max-width:385px){.hero .grade-extras{column-gap:6px}.hero .paper-door svg{display:none}}
   </style>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=film-9eea864d">
-  <script src="app.js?v=film-9eea864d" defer></script>
+  <link rel="stylesheet" href="styles.css?v=directory-1214">
+  <script src="app.js?v=directory-1214" defer></script>
 <link rel="stylesheet" href="/pelican.css"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="全览数学"><meta name="apple-mobile-web-app-status-bar-style" content="default"><script type="module" src="/install.js"></script>  <script type="application/ld+json" id="faq-schema">
 {
   "@context": "https://schema.org",
@@ -124,7 +124,7 @@
         <span class="brand-name">全览数学</span>
       </a>
       <div class="nav-desktop">
-        <a href="#video">动画演示</a>
+        <a href="#video">宣传片</a>
         <a href="#lessons">互动课堂</a>
         <a href="#kaiqiao">认识全览数学</a>
         <a href="#questions">常见问题</a>
@@ -133,7 +133,7 @@
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-menu" aria-label="打开导航菜单" hidden><span></span><span></span></button>
     </nav>
     <div class="mobile-menu container" id="mobile-menu" hidden>
-      <a href="#video">动画演示 <span aria-hidden="true">01</span></a>
+      <a href="#video">宣传片 <span aria-hidden="true">01</span></a>
       <a href="#lessons">互动课堂 <span aria-hidden="true">02</span></a>
       <a href="#kaiqiao">认识全览数学 <span aria-hidden="true">03</span></a>
       <a href="#questions">常见问题 <span aria-hidden="true">04</span></a>
@@ -164,6 +164,7 @@
           <a class="path-link" href="/?practice=1&amp;view=class">找课</a>
           <a class="path-link" href="/?practice=1&amp;view=labs">AI 科学小实验</a>
         </div>
+        <a class="promo-shortcut" href="#promo-stage" data-play-promo><span aria-hidden="true">▶</span> 看宣传片 · 34 秒</a>
         <p class="hero-note">免费使用 · 无需注册 · 支持离线练习</p>
         <nav class="grade-links" aria-label="选择练习年级"><a data-grade="1" href="/?practice=1&amp;grade=1">一年级</a><a data-grade="2" href="/?practice=1&amp;grade=2">二年级</a><a data-grade="3" href="/?practice=1&amp;grade=3">三年级</a><a data-grade="4" href="/?practice=1&amp;grade=4">四年级</a><a data-grade="5" href="/?practice=1&amp;grade=5">五年级</a><a data-grade="6" href="/?practice=1&amp;grade=6">六年级</a></nav>
         <div class="grade-extras">
@@ -218,7 +219,7 @@
       <div class="lessons-head">
         <p class="section-kicker">全览数学 · 互动课堂 <span class="kicker-line" aria-hidden="true"></span></p>
         <h2 id="lessons-title">互动课堂</h2>
-        <p class="section-description">每节课都有分步讲解、能动手的演示和几道随堂小练习，参考人教版、教科版目录编排，请以孩子手中的课本为准。互动课先理解，再动手、做随堂练习；练习和错题本用来巩固。</p>
+        <p class="section-description">选年级和学期，按单元找知识点。有视频的可以先看讲解，也可以直接动手做题。请对照孩子手中的课本选择教材。</p>
       </div>
       <ul class="lesson-grid" role="list">
         <li class="lesson-card">
@@ -274,7 +275,7 @@
     <section class="promo container" id="video" aria-labelledby="promo-title">
       <div class="promo-copy">
         <p class="section-kicker">半分钟认识全览数学 <span class="kicker-line" aria-hidden="true"></span></p>
-        <h2 id="promo-title">动画演示</h2>
+        <h2 id="promo-title">全览数学宣传片</h2>
         <p class="section-description">先帮小灯笼凑满十格，再潜入海底找海龟。</p>
         <details class="promo-steps" id="promo-steps">
           <summary>不看动画，动手试试</summary>
@@ -296,7 +297,7 @@
       </div>
       <div class="promo-player">
         <figure class="promo-frame" id="promo-stage">
-          <button type="button" id="promo-cover" aria-label="播放动画：凑十法与海龟搜寻队，34 秒">
+          <button type="button" id="promo-cover" aria-label="播放宣传片：凑十法与海龟搜寻队，34 秒">
             <img src="/assets/lantern.svg" alt="" loading="lazy" width="150" height="158">
             <span>8 + 5 = ?</span>
             <strong>▶　播放 · 34 秒</strong>

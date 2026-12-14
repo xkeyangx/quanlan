@@ -1,3 +1,4 @@
+@import "./course-exercise.css";
 .bank-unit-list,.bank-module-list { background: #fffefa; border: 1px solid #dee5d8; border-radius: 14px; }
 .bank-unit+.bank-unit,.bank-module-list li+li { border-top: 1px solid #e7ebdf; }
 .bank-unit h3 { letter-spacing: 0; }

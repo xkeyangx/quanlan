@@ -109,6 +109,14 @@ if (film) {
       else if (e.name !== 'AbortError') failed();
     });
   }
+  // 保留原锚点与浏览器默认的另开标签行为。首屏按钮只在主动点击后加载。
+  document.querySelector('[data-play-promo]')?.addEventListener('click',event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    if (film.paused) toggleFilm();
+    play.focus({preventScroll:true});
+    document.querySelector('.promo-player').scrollIntoView({block:'center',behavior:'instant'});
+  });
   cover.addEventListener('click',toggleFilm);
   play.addEventListener('click',toggleFilm);
   sound.addEventListener('click',() => { film.muted = !film.muted; paint(); });

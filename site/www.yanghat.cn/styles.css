@@ -108,3 +108,9 @@ main>section+section{border-top:1px solid var(--line)}.lessons,.product-section,
  .hero .hero-description{margin-block:8px 17px}
  .hero{padding-top:24px}
 }
+
+.hero .promo-shortcut{display:inline-flex;align-items:center;gap:9px;min-height:44px;margin-top:8px;color:var(--forest);font-size:16px;font-weight:650}
+.promo-shortcut span{display:grid;place-content:center;width:28px;height:28px;padding-left:2px;border-radius:50%;background:#ffdf88;font-size:13px}
+.hero .promo-shortcut:hover{text-decoration:underline;text-underline-offset:4px}
+.hero .promo-shortcut + .hero-note{margin-top:4px}
+#promo-stage{scroll-margin-top:88px}

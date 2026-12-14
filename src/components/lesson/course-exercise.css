@@ -1,0 +1,21 @@
+.course-exercise { scroll-margin-block: 80px; }
+.course-exercise header { flex-wrap: wrap; gap: 4px; }
+.course-exercise header strong { font-size: 16px; }
+.course-exercise header span { font-size: 14px; color: #52645d; }
+.course-exercise .quiz-actions button { min-height: 46px; padding: 7px 14px; font-size: 16px; justify-content: center; }
+.course-exercise .quiz-actions button:first-child { flex: 1; }
+.course-exercise .quiz-feedback { padding: 12px; font-size: 16px; overflow-wrap: anywhere; }
+.course-exercise .quiz-feedback svg { flex: none; }
+.course-exercise .quiz-feedback.is-bad { background: #fff5da; color: #614311; }
+.course-exercise .course-explanation { margin-top: 6px; color: #304b3d; }
+.course-exercise .course-reveal {
+  justify-self: start; color: #365244; min-height: 44px;
+  text-decoration: underline; text-underline-offset: 4px; font-size: 15px;
+}
+.course-exercise .course-retry { color: #285847; font-weight: 600; font-size: 15px; }
+.course-exercise :is(button,input):focus-visible { outline: 3px solid #206245; outline-offset: 2px; }
+.course-exercise .quiz-choices button { padding: 6px; overflow-wrap: anywhere; }
+@media(max-width: 390px) {
+  .course-exercise .quiz-actions button { padding-inline: 10px; }
+  .course-exercise .quiz-choices { grid-template-columns: repeat(auto-fit,minmax(min(110px,100%),1fr)); }
+}

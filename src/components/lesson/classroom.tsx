@@ -1,10 +1,11 @@
+import { AidedPrompt } from "./question-support";
 import "./classroom.css";
 import { track } from "@/lib/telemetry";
 import { ConfirmAction } from "@/components/ui/confirm-action";
-import { useEffect, useMemo, useReducer, useRef, useState, type ComponentType } from "react";
-import { ArrowLeft, BarChart3, BookOpen, Lightbulb, FlaskConical, Hand, MessageCircle, Play, Presentation, ShieldAlert, X } from "lucide-react";
+import { useEffect, useMemo, useReducer, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { ArrowLeft, BarChart3, BookOpen, ChevronDown, Lightbulb, FlaskConical, Hand, MessageCircle, Play, Presentation, ShieldAlert, X } from "lucide-react";
 import { DEMOS, defaultParams, displayParam, lessonScript, normalizeParams, type DemoId, type Params, type Subject } from "@/lib/lesson/demos";
-import { catalogEntry, EDITIONS, SUBJECT_LABEL, editionsFor, resolveUnits, type Term } from "@/lib/lesson/curriculum";
+import { catalogEntry, EDITIONS, PEP_MATH, SUBJECT_LABEL, editionsFor, resolveUnits, type CourseUnit, type Term } from "@/lib/lesson/curriculum";
 import { checkpointFor } from "@/lib/lesson/unit-checkpoints";
 import { diagnosticPrompt, modelSteps, modelTopic, topicsByUnit, topoSortTopics, traceBack, type TaxonomyTopic } from "@/lib/lesson/taxonomy";
 import { hasTopicQuestions } from "@/lib/lesson/taxonomy-questions";
@@ -26,6 +27,7 @@ import { boardAt } from "@/lib/lesson/timeline";
 import { clearLabs, peekLabs, LABS_TITLE, clearLesson, peekLesson } from "@/lib/lesson/today";
 import { Quiz, type QuizRecord } from "./quiz";
 import { TopicPractice } from "./topic-practice";
+import { directoryEntry, readSeat } from "@/lib/lesson/course-step";
 import { upperOffer } from "@/lib/lesson/upper-related";
 import { UpperRelatedPractice } from "./upper-related";
 import { courses } from "@/lib/lesson/field-labs";
@@ -35,7 +37,9 @@ import { ExplorationLabs, aiLabs, scienceLabs } from "./exploration-labs";
 import type { LabId } from "@/lib/lesson/exploration-labs";
 import { MicroGameButton, MicroGamePanel } from "./micro-games";
 import { useFilmControls } from "./film-controls";
-import { videoForLab, videosForTopics, videoForTopic, videoPoster, videoUrl, type LessonVideo } from "@/lib/lesson/videos";
+import { activityNames } from "./course-handson";
+import { inProgress, RibbonPlayer } from "./ribbon-lab";
+import { LESSON_VIDEOS, alternateVideosForTopic, videoForLab, videosForTopics, videoForTopic, videoPoster, videoUrl, type LessonVideo } from "@/lib/lesson/videos";
 
 export { MicroGameRoom } from "./micro-games";
 import { AddSubStage, AngleStage, BalanceStage, CircleStage, CylinderStage, DecimalMulStage, FractionStage, GroupShareStage, LawStage, PerimeterAreaStage, type StageProps } from "./stages-math";
@@ -78,6 +82,14 @@ function useReduceMotion(): [boolean, (v: boolean) => void] {
   return [value, set];
 }
 
+// 已有活动步骤只存在当前标签。只有确有该课的目录能给出继续入口，绝不自动播放。
+function pendingTerm(grade: Grade) {
+  const film = LESSON_VIDEOS.find(v => v.grade === grade && v.activity && inProgress(v.activity));
+  if (!film) return;
+  return (["上", "下"] as const).find(term => resolveUnits(PEP_MATH, grade, term).units
+    .some(u => topicsByUnit(u.id).some(t => film.topics.includes(t.id))));
+}
+
 export function Classroom() {
   const storeGrade = useMath((s) => s.selectedGrade);
   const [grade, setGrade] = useState<Grade>(storeGrade);
@@ -86,14 +98,18 @@ export function Classroom() {
     const hit = req && catalogEntry(req.demo, req.grade, req.unitHint);
     return req && hit ? { ...hit, demo: req.demo, grade: req.grade } : null;
   });
-  const [term, setTerm] = useState<Term>(entry?.term ?? "上");
+  const epoch = useMath(s => s.archiveEpoch);
+  const [landing] = useState(() => entry || peekLabs() ? null :
+    directoryEntry(grade, epoch, typeof window === "undefined" ? "" : window.location.search));
+  const [term, setTerm] = useState<Term>(() => entry?.term ?? landing?.term ??
+    (peekLabs() || peekLesson() || import.meta.env.VITE_EXPERIMENT_PREVIEW === "1" ? undefined : pendingTerm(grade)) ?? "上");
   const [subject, setSubject] = useState<Subject>(() => {
     const req = peekLesson();
     return req ? DEMOS[req.demo].subject : peekLabs() || import.meta.env.VITE_EXPERIMENT_PREVIEW === "1" ? "science" : "math";
   });
   const [lab, setLab] = useState<LabId | null>(null);
   const opener = useRef<string | null>(entry ? '[data-unit="' + entry.unitId + '-' + entry.demo + '"]' : null);
-  const [editionId, setEditionId] = useState("pep-math");
+  const [editionId, setEditionId] = useState(landing?.editionId ?? "pep-math");
   const [open, setOpen] = useState<{ demo: DemoId; unit: string; unitId?: string; grade?: Grade; preset?: Params } | null>(() => entry ?? peekLesson());
   useEffect(() => { clearLesson(); clearLabs(); }, []);
   useEffect(() => { setGrade(storeGrade); }, [storeGrade]);
@@ -101,10 +117,14 @@ export function Classroom() {
   const editions = editionsFor(subject);
   const edition = EDITIONS.find((e) => e.id === editionId && e.subject === subject) ?? editions[0];
   const { units, fallbackNote } = resolveUnits(edition, grade, term);
-  const unitTopics = useMemo(() => {
-    if (subject !== "math") return new Map<string, ReturnType<typeof topicsByUnit>>();
-    return new Map(units.map((u) => [u.id, topicsByUnit(u.id)]));
-  }, [subject, units]);
+  const filmCounts = useMemo(() => {
+    if (subject !== "math" || !edition.ready) return;
+    const count = (volume: Term) => {
+      const { units } = resolveUnits(edition, grade, volume);
+      return videosForTopics(units.flatMap(u => topicsByUnit(u.id).map(t => t.id))).length;
+    };
+    return { 上: count("上"), 下: count("下") };
+  }, [edition, grade, subject]);
   const style = gradeStyle(grade);
   const go = useMath((s) => s.go);
   const navNonce = useMath((s) => s.navNonce);
@@ -122,6 +142,8 @@ export function Classroom() {
   useEffect(() => {
     if (opener.current && !lab && !open) {
       const el = document.querySelector<HTMLButtonElement>(opener.current);
+      const container = el?.closest("details");
+      if (container) container.open = true;
       el?.focus({ preventScroll: true });
       el?.scrollIntoView({ block: "center", behavior: "instant" });
       opener.current = null;
@@ -139,37 +161,47 @@ export function Classroom() {
     setEditionId(editionsFor(s)[0].id);
   };
   return <div className="page-enter classroom">
-    <h1 className="lesson-directory-title">{subject === "science" ? LABS_TITLE : "互动课堂"}</h1>
+    <div className="directory-head">
+      <h1 className="lesson-directory-title">{subject === "science" ? LABS_TITLE : "互动课堂"}</h1>
+      <button type="button" aria-label="家长 · 学情、打印和设置" onClick={() => go("report")}>家长</button>
+    </div>
     <section className="class-picker" aria-label="选择课程">
       <div role="group" aria-label="学科" className="class-seg">{(["math", "science"] as const).map(s =>
         <button key={s} type="button" aria-pressed={subject === s} onClick={() => chooseSubject(s)}>{s === "science" ? LABS_TITLE : SUBJECT_LABEL[s]}</button>)}</div>
+      <div className="class-row grade-row" role="group" aria-label="年级">
+        {([1, 2, 3, 4, 5, 6] as Grade[]).map(g =>
+          <button key={g} type="button" aria-pressed={grade === g} onClick={() => { track("grade_select", g); setGrade(g); setStoreGradeQuiet(g); }}>{GRADE_LABEL[g]}</button>)}
+      </div>
+      <div role="group" aria-label="学期" className="class-seg term-row">
+        {(["上", "下"] as Term[]).map(t => <button key={t} type="button" aria-pressed={term === t} onClick={() => setTerm(t)}>
+          {t + "册"}{filmCounts?.[t] ? <small> · {filmCounts[t]} 条讲解</small> : null}
+        </button>)}
+      </div>
       <details className="book-options" open={filtersOpen} onToggle={e => setFiltersOpen(e.currentTarget.open)}>
-        <summary><span>{GRADE_LABEL[grade]} · {term}册</span><b>{filtersOpen ? "收起选择" : subject === "math" ? "换年级 / 教材" : "换年级 / 学期"}</b></summary>
-        <div className="class-row" role="group" aria-label="年级">{([1, 2, 3, 4, 5, 6] as Grade[]).map((g) => <button key={g} type="button" aria-pressed={grade === g} onClick={() => { track("grade_select", g); setGrade(g); setStoreGradeQuiet(g); }}>{GRADE_LABEL[g]}</button>)}</div>
-        <div className="class-row">
-          <div role="group" aria-label="学期" className="class-seg">{(["上", "下"] as Term[]).map(t =>
-            <button key={t} type="button" aria-pressed={term === t} onClick={() => setTerm(t)}>{t + "册"}</button>)}</div>
-          {subject === "math" && <label className="class-edition">教材<select value={edition.id} onChange={(e) => setEditionId(e.target.value)}>{editions.map(e => <option key={e.id} value={e.id}>{e.name}{e.ready ? "" : "（暂未录入）"}</option>)}</select></label>}
-        </div>
-        {subject === "math" && <><p className="class-note">{style.label}：{style.tone}</p><p className="class-source">{edition.note}</p></>}
+        <summary><span>{GRADE_LABEL[grade]}{term}册 · {edition.name}</span><b>{filtersOpen ? "收起" : subject === "math" ? "换教材" : "说明"}</b></summary>
+        {subject === "math" && <>
+          <label className="class-edition">教材<select value={edition.id} onChange={e => setEditionId(e.target.value)}>{editions.map(e => <option key={e.id} value={e.id}>{e.name}{e.ready ? "" : "（暂未录入）"}</option>)}</select></label>
+          <p className="class-note">{style.label}：{style.tone}</p>
+        </>}
+        <p className="class-source">{edition.note}</p>
       </details>
     </section>
     {subject === "science" ? <FieldHub grade={grade} term={term} note={edition.note}
       pick={id => { if (id) opener.current = '[data-lab="' + id + '"]'; setLab(id); }}
       start={d => { opener.current = '[data-course="' + d.demo + '"]'; setOpen(d); window.scrollTo({ top: 0, behavior: "instant" }); }}
     /> : <>
-    {edition.ready ? <VideoShelf key={grade + term + edition.id} topics={Array.from(unitTopics.values()).flat()} /> : null}
     {fallbackNote ? <p className="class-fallback" role="note">{fallbackNote}</p> : null}
     {!edition.ready ? <div className="class-empty"><BookOpen size={22} /><p>{edition.name}目录还没有录入。为避免把不同版本的内容混在一起，这里暂不显示课程。</p></div>
-      : units.length === 0 ? <div className="class-empty"><FlaskConical size={22} /><p>{GRADE_LABEL[grade]}{term}册的{SUBJECT_LABEL[subject]}暂时没有配套互动实验。</p></div>
-      : <ol className="class-units math-units">{units.map((u) => {
-        const topics = unitTopics.get(u.id) ?? [];
-        return <li key={u.id} className={cn("class-unit", u.demos?.length && "has-demo")}>
-          <div className="unit-summary"><strong>{u.title}</strong>{u.demos?.length ? <small>{/复习/.test(u.title) ? `回看本册 ${u.demos.length} 节互动课` : u.demos.map((d) => DEMOS[d].title.replace(/^(.+?)：/, (prefix, stem) => u.title.includes(stem) ? "" : prefix)).filter(name => !u.title.includes(name)).join("、")}</small> : <small>{subject === "math" ? "暂无互动课，可去题库练习" : ""}</small>}{topics.length > 0 ? <small className="class-unit-topics">知识点：{topics.map((t) => t.name).join("、")}</small> : null}</div>
-          {u.demos?.length ? <div className="class-unit-actions">{u.demos.map((d) => <button key={d} type="button" className="class-open" data-unit={u.id + "-" + d} onClick={() => { opener.current = '[data-unit="' + u.id + "-" + d + '"]'; setOpen({ demo: d, unit: u.title, unitId: u.id, preset: u.preset }); window.scrollTo({ top: 0, behavior: "instant" }); }}><Presentation size={16} />{u.demos!.length > 1 ? DEMOS[d].title.split("：")[0] : "上课 · 分步演示"}</button>)}</div>
-            : subject === "math" ? <button type="button" className="class-practice" onClick={() => { setStoreGrade(grade); go("map"); }}>去题库</button> : null}
-        </li>;
-      })}</ol>}
+      : units.length === 0 ? <div className="class-empty"><BookOpen size={22} /><p>{GRADE_LABEL[grade]}{term}册暂未录入单元，请换册或选其他教材。</p></div>
+      : <MathDirectory key={grade + term + edition.id + ":" + navNonce + ":" + epoch} units={units}
+          grade={grade} term={term} editionId={edition.id} epoch={epoch}
+          initialUnit={landing?.grade === grade && landing.term === term && landing.editionId === edition.id ? landing.unitId : ""}
+          practiceGrade={() => { setStoreGrade(grade); go("map"); }}
+          start={(u, demo) => {
+            opener.current = '[data-unit="' + u.id + '-' + demo + '"]';
+            setOpen({ demo, unit: u.title, unitId: u.id, preset: u.preset });
+            window.scrollTo({ top: 0, behavior: "instant" });
+          }} />}
     {grade === 3 && subject === "math" ? <section className="class-lab-entry"><Lightbulb size={20} /><div><strong>三年级理解实验室</strong><small>18 个知识单元，配分步讲解、动手小实验和单元小测</small></div><button type="button" onClick={() => { setStoreGrade(3); go("learn"); }}>进入理解实验室</button></section> : null}
     </>}
     <ClassLogCard log={log} onClear={() => { useMath.getState().clearClassRecords(); }} />
@@ -236,17 +268,26 @@ function WatchVideoButton({ topic, onWatch }: { topic: TaxonomyTopic; onWatch: (
   return <button type="button" className="topic-practice-btn micro-game-entry" onClick={() => onWatch(topic)}><Play size={14} aria-hidden="true" />看讲解 · {video.title}</button>;
 }
 
-function InlineFilm({ video }: { video: LessonVideo }) {
-  const film = useFilmControls(video);
-  return <>
-    <video className="lesson-video-player" aria-label={video.title} {...film.playback}
-      poster={videoPoster(video)} src={videoUrl(video)} />
+function FilmBody({ video, film, active, inline = false, follow, resume }: {
+  video: LessonVideo; film: ReturnType<typeof useFilmControls>; active: boolean; inline?: boolean; follow?: ReactNode; resume?: boolean;
+}) {
+  const content = <>
+    <video aria-label={video.title} {...film.playback}
+      {...(inline ? { className: "lesson-video-player", poster: videoPoster(video), src: videoUrl(video) } : {})} />
     {film.controls}
   </>;
+  return video.activity ? <RibbonPlayer key={video.id} activity={video.activity} film={film} active={active} resume={resume} follow={follow}>{content}</RibbonPlayer> : content;
 }
 
-function LessonVideoPanel({ topic, onClose }: { topic: TaxonomyTopic; onClose: () => void }) {
-  const options = videosForTopics([topic.id]);
+function InlineFilm({ video, follow }: { video: LessonVideo; follow: ReactNode }) {
+  const film = useFilmControls(video);
+  return <><FilmBody video={video} film={film} active inline follow={follow} />{!video.activity && follow}</>;
+}
+
+function LessonVideoPanel({ topic, onClose, onPractice }: {
+  topic: TaxonomyTopic; onClose: () => void; onPractice: (t: TaxonomyTopic) => void;
+}) {
+  const options = [...videosForTopics([topic.id]), ...alternateVideosForTopic(topic.id)];
   const [choice, setChoice] = useState("");
   const video = options.find(v => v.id === choice) ?? options[0];
   const [offline, setOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
@@ -269,26 +310,175 @@ function LessonVideoPanel({ topic, onClose }: { topic: TaxonomyTopic; onClose: (
       }}>{v.title} · {v.durationSeconds} 秒</button>)}
     </details>}
     {offline ? <p className="lesson-video-offline" role="status">现在没有网络，联网后观看。</p>
-      : <InlineFilm key={video.id} video={video} />}
+      : <InlineFilm key={video.id} video={video}
+          follow={<FilmPractice topics={[topic]} start={t => { onClose(); onPractice(t); }} />} />}
   </section>;
 }
 
-function VideoShelf({ topics }: { topics: TaxonomyTopic[] }) {
-  const [primary, ...more] = videosForTopics(topics.map(t => t.id));
-  if (!primary) return null;
+/** 只认所选册的单元映射。没有挂到该册的题、实验和宣传片均不补位。 */
+function MathDirectory({ units, grade, term, editionId, epoch, initialUnit, practiceGrade, start }: {
+  units: CourseUnit[]; grade: Grade; term: Term; editionId: string; epoch: number; initialUnit: string;
+  practiceGrade: () => void; start: (unit: CourseUnit, demo: DemoId) => void;
+}) {
+  const rows = useMemo(() => units.map(unit => {
+    const topics = topicsByUnit(unit.id);
+    // 两个知识点共用主片时合在一组，讲解只出现一次，练习仍按知识点独立。
+    const groups = new Map<string, { film?: LessonVideo; topics: TaxonomyTopic[] }>();
+    for (const topic of topics) {
+      const film = videoForTopic(topic.id);
+      const key = film?.id ?? topic.id;
+      const group = groups.get(key);
+      if (group) group.topics.push(topic);
+      else groups.set(key, { film, topics: [topic] });
+    }
+    return { unit, topics, groups: [...groups.values()], films: videosForTopics(topics.map(t => t.id)) };
+  }), [units]);
+  const films = new Set(rows.flatMap(row => row.films.map(f => f.id)));
+  const [videosOnly, setVideosOnly] = useState(false);
+  const [expanded, setExpanded] = useState(initialUnit);
+  const anchor = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (initialUnit && anchor.current) {
+      anchor.current.querySelector<HTMLButtonElement>(".unit-summary")?.focus({ preventScroll: true });
+      anchor.current.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  }, [initialUnit]);
+  const [practice, setPractice] = useState<{ id: string; collapsed: boolean } | null>(null);
+  const unitId = practice && rows.find(r => r.topics.some(t => t.id === practice.id))?.unit.id;
+  const origin = useMemo(() => unitId ? { grade, term, editionId, epoch, unitId } : undefined,
+    [grade, term, editionId, epoch, unitId]);
+  const recent = !practice && !videosOnly ? readSeat(grade, epoch) : null;
+  const resume = recent && recent.editionId === editionId && recent.term === term &&
+    (!initialUnit || recent.unitId === initialUnit) ? recent : null;
+  const resumeTopic = resume && rows.find(r => r.unit.id === resume.unitId)?.topics.find(t => t.id === resume.topicId);
+  const [resumeFilm, setResumeFilm] = useState("");
+  const pending = !practice && !videosOnly && !resume && !resumeFilm
+    ? rows.find(r => (!initialUnit || initialUnit === r.unit.id) && r.films.some(f => f.activity && inProgress(f.activity))) : null;
+  const pendingFilm = pending?.films.find(f => f.activity && inProgress(f.activity));
+  const practiceBox = useRef<HTMLDivElement>(null);
+  const lastPractice = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (practice && !practice.collapsed)
+      lastPractice.current = practiceBox.current?.closest("[data-directory-topic]")?.querySelector(".directory-practice") ?? null;
+    const target = practice && !practice.collapsed ? practiceBox.current : lastPractice.current;
+    if (target?.isConnected) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "center", behavior: "instant" });
+    }
+    if (!practice) lastPractice.current = null;
+  }, [practice]);
+
+  const practicing = (id: string) => practice?.id === id && !practice.collapsed;
   return <>
-    <Watch key={primary.id} video={primary} />
-    {more.length > 0 && <details className="more-films">
-      <summary>更多讲解 · {more.length}</summary>
-      {more.map(video => <Watch key={video.id} video={video} secondary />)}
-    </details>}
+    {resume && resumeTopic && <button type="button" className="course-resume" onClick={() => {
+      setExpanded(resume.unitId); setPractice({ id: resume.topicId, collapsed: false });
+    }}><span><strong>{resumeTopic.name}</strong><small>{GRADE_LABEL[grade]}{term}册 · 第 {resume.step.index + 1} 题</small></span>
+      <b>接着学</b>
+    </button>}
+    {pending && pendingFilm && <button type="button" className="course-resume" onClick={() => {
+      setExpanded(pending.unit.id); setResumeFilm(pendingFilm.id);
+    }}><span><strong>{pendingFilm.title}</strong><small>{GRADE_LABEL[grade]}{term}册 · 继续动手</small></span>
+      <b>接着学</b>
+    </button>}
+    <div className="directory-tools">
+      <h2>{videosOnly ? "有讲解的知识点" : "选单元"}</h2>
+      {films.size > 0 && <button type="button" aria-pressed={videosOnly}
+        onClick={() => { setVideosOnly(!videosOnly); setPractice(null); }}>
+        {videosOnly ? "返回全部单元" : "只看视频讲解 · " + films.size + " 条"}
+      </button>}
+    </div>
+    <ol className="class-units math-units">
+      {rows.map(({ unit, topics, groups, films }) => {
+        if (videosOnly && !films.length) return null;
+        const demos = unit.demos ?? [];
+        const show = videosOnly || expanded === unit.id;
+        const label = <strong>{unit.title}</strong>;
+        const actions = demos.map(d => <button key={d} type="button" className="class-open" data-unit={unit.id + "-" + d}
+          onClick={() => start(unit, d)}><Presentation size={16} aria-hidden="true" />{demos.length > 1 ? DEMOS[d].title.split("：")[0] : "上课"}</button>);
+        return <li key={unit.id} className="class-unit" data-directory-unit={unit.id} ref={initialUnit === unit.id ? anchor : undefined}>
+          <div className="unit-heading">
+            {!videosOnly && topics.length > 0
+              ? <button type="button" className="unit-summary" aria-expanded={show} aria-controls={"topics-" + unit.id}
+                  onClick={event => {
+                    const row = event.currentTarget.closest("li");
+                    setPractice(null); setExpanded(show ? "" : unit.id);
+                    if (!show) requestAnimationFrame(() => row?.scrollIntoView({ block: "start", behavior: "instant" }));
+                  }}>
+                  {label}
+                  <small>{topics.length} 个知识点{films.length > 0 && <span> · {films.length} 条讲解</span>}<ChevronDown size={16} aria-hidden="true" /></small>
+                </button>
+              : label}
+            {!videosOnly && (demos.length > 1
+              ? <details className="unit-demos"><summary>{demos.length} 节互动课</summary><div className="class-unit-actions">{actions}</div></details>
+              : actions.length ? actions : !topics.length ? <button type="button" className="class-practice" onClick={practiceGrade}>去题库</button> : null)}
+          </div>
+          {topics.length > 0 && <div className="unit-topics" id={"topics-" + unit.id} hidden={!show}>
+            {show && groups.map(({ film, topics: group }) => {
+              if (videosOnly && !film) return null;
+              const extras = film ? alternateVideosForTopic(group[0].id) : [];
+              return <div className="directory-group" key={group[0].id}>
+                {film && <Watch video={film} topics={group} resume={resumeFilm === film.id}
+                  endResume={() => setResumeFilm("")} start={t => setPractice({ id: t.id, collapsed: false })} />}
+                {group.map(t => <div key={t.id} data-directory-topic={t.id}>
+                  <div className="topic-row"><span>{practicing(t.id) ? GRADE_LABEL[grade] + term + "册 · 练习" : t.name}</span>
+                    {hasTopicQuestions(t.id) && <button type="button" className="directory-practice"
+                      aria-expanded={practicing(t.id)} aria-label={(practicing(t.id) ? "收起练习：" : "练一题：") + t.name}
+                      onClick={() => setPractice({ id: t.id, collapsed: practicing(t.id) })}>
+                      {practicing(t.id) ? "收起" : "练一题"}
+                    </button>}
+                  </div>
+                  {/* 收起仅隐藏，不重挂题组，保留题号、反馈和未提交输入。 */}
+                  {practice?.id === t.id && <div className="directory-quiz" hidden={practice.collapsed} ref={practiceBox} tabIndex={-1}>
+                    <TopicPractice origin={origin} topicId={t.id} topicName={t.name} onClose={() => setPractice(null)}
+                      onRecord={ok => useMath.getState().recordPracticeAnswer(ok)} />
+                  </div>}
+                </div>)}
+                {extras.length > 0 && <details className="more-films">
+                  <summary>换个讲法</summary>
+                  {extras.map(extra => <Watch key={extra.id} video={extra} secondary topics={group} start={t => setPractice({ id: t.id, collapsed: false })} />)}
+                </details>}
+              </div>;
+            })}
+          </div>}
+        </li>;
+      })}
+    </ol>
   </>;
 }
 
-function Watch({ video, secondary = false }: { video: LessonVideo; secondary?: boolean }) {
+/** 主片共用时由孩子点明要练哪一个点，不能默认把第一个点当成所选点。 */
+function FilmPractice({ topics, start }: { topics: TaxonomyTopic[]; start: (t: TaxonomyTopic) => void }) {
+  const choices = topics.filter(t => hasTopicQuestions(t.id));
+  if (!choices.length) return null;
+  if (choices.length === 1) return <button type="button" className="film-practice" onClick={() => start(choices[0])}>练一题</button>;
+  return <details className="film-choices" onToggle={e => {
+    if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }}><summary>练一题</summary>
+    {choices.map(t => <button key={t.id} type="button" onClick={() => start(t)}>{t.name}</button>)}
+  </details>;
+}
+
+function Watch({ video, secondary = false, topics, start, resume, endResume }: {
+  resume?: boolean; endResume?: () => void;
+  video: LessonVideo; secondary?: boolean; topics?: TaxonomyTopic[]; start?: (t: TaxonomyTopic) => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const film = useFilmControls(video);
   const [opened, setOpened] = useState(false);
+  const launcher = useRef<HTMLButtonElement>(null);
+  const transferring = useRef(false);
+  useEffect(() => {
+    if (!resume || !dialog.current || dialog.current.open) return;
+    dialog.current.showModal();
+    setOpened(true);
+    film.prepare();
+  }, [resume]);
+  const follow = opened && topics && start && <FilmPractice topics={topics} start={topic => {
+    transferring.current = true;
+    film.pause();
+    dialog.current?.close();
+    start(topic);
+  }} />;
   function watch() {
     if (!dialog.current || dialog.current.open) return;
     dialog.current.showModal();
@@ -296,18 +486,23 @@ function Watch({ video, secondary = false }: { video: LessonVideo; secondary?: b
     film.open();
   }
   return <>
-    <button type="button" className={secondary ? "film-extra" : "watch-now"} data-lesson-film={video.id} onClick={watch} aria-haspopup="dialog">
-      <Play aria-hidden="true" /><span><strong>{!secondary && "看讲解 · "}{video.title}</strong><small>约 {video.durationSeconds} 秒{video.id === "V6" ? " · 看完试一题" : ""}</small></span>
+    <button type="button" ref={launcher} className={secondary ? "film-extra" : "watch-now"} data-lesson-film={video.id} onClick={watch} aria-haspopup="dialog">
+      <Play aria-hidden="true" /><span><strong>{!secondary && "看讲解 · "}{video.title}</strong><small>约 {video.durationSeconds} 秒{video.id === "V6" ? " · 看完试一题" : video.activity ? " · " + activityNames[video.activity] : ""}</small></span>
     </button>
     <dialog className="lesson-spotlight" aria-label={video.title} ref={dialog} onClose={() => {
       if (dialog.current?.open) return;
       film.close();
       setOpened(false);
+      if (resume) {
+        endResume?.();
+        if (!transferring.current) launcher.current?.focus();
+      }
+      transferring.current = false;
     }}>
       <header><strong>{video.title}</strong><button type="button" aria-label="关闭视频" onClick={() => dialog.current?.close()}><X aria-hidden="true" /></button></header>
-      <video aria-label={video.title} {...film.playback} />
-      {film.controls}
+      <FilmBody video={video} film={film} active={opened} follow={follow} resume={resume} />
       {opened && video.id === "V6" && <FractionCheck />}
+      {!video.activity && follow}
     </dialog>
   </>;
 }
@@ -350,7 +545,7 @@ function DiagnosticSelfCheck({ topic, onPractice, onPlay, onWatch }: { topic: Ta
     setResult(ok ? "ok" : "no");
   };
   return <>
-    <p className="lesson-topic-diag">诊断题：{diagnosticPrompt(topic)}</p>
+    <AidedPrompt prefix="诊断题：" id={topic.id} stem={diagnosticPrompt(topic)} />
     <details open={showAnswer} onToggle={(e) => setShowAnswer(e.currentTarget.open)}><summary>看答案</summary><p>{topic.diagnostic_question.answer}</p></details>
     {showAnswer ? <div className="diag-check" role="group" aria-label="你答对了吗">
       <span>你答对了吗？</span>
@@ -368,7 +563,7 @@ function DiagnosticSelfCheck({ topic, onPractice, onPlay, onWatch }: { topic: Ta
         <PracticeButton topic={topic} onPractice={onPractice} />
       </> : <ol>{chain.map((t, i) => <li key={t.id}>
         <strong>{t.name}</strong>{i === chain.length - 1 ? <span className="diag-traceback-first">最先补</span> : null}
-        <p className="lesson-topic-diag">诊断题：{diagnosticPrompt(t)}</p>
+        <AidedPrompt prefix="诊断题：" id={t.id} stem={diagnosticPrompt(t)} />
         <details><summary>看答案</summary><p>{t.diagnostic_question.answer}</p></details>
         <PracticeButton topic={t} onPractice={onPractice} />
         <WatchVideoButton topic={t} onWatch={onWatch} />
@@ -392,7 +587,7 @@ function ModelProblem({ topics }: { topics: TaxonomyTopic[] }) {
   const answerOnly = steps.length === 1 && steps[0] === topic.diagnostic_question.answer.trim().replace(/[；。]+$/, "");
   return <section className="diag-traceback" aria-label="母题精讲">
     <h3>母题精讲 · {topic.name}</h3>
-    <p className="lesson-topic-diag">题目：{diagnosticPrompt(topic)}</p>
+    <AidedPrompt prefix="题目：" id={topic.id} stem={diagnosticPrompt(topic)} />
     {answerOnly ? (step >= 0 && <p>答案：{steps[0]}</p>) : <ol>{steps.slice(0, step + 1).map((s, i) => <li key={i}>第 {i + 1} 步：{s}</li>)}</ol>}
     {last && steps.length > 1 ? <p>答案：{topic.diagnostic_question.answer}</p> : null}
     <div className="quiz-actions">
@@ -416,7 +611,7 @@ export function UnitHandout({ topics, onPractice, onPlay, onWatch }: { topics: T
         <strong>{t.name}</strong>
         {t.description ? <p>{t.description}</p> : null}
         {t.mastery_criteria.length > 0 && <ul>{t.mastery_criteria.map((c) => <li key={c}>{c}</li>)}</ul>}
-        <p className="lesson-topic-diag">诊断题：{diagnosticPrompt(t)}</p>
+        <AidedPrompt prefix="诊断题：" id={t.id} stem={diagnosticPrompt(t)} />
         <details><summary>看答案</summary><p>{t.diagnostic_question.answer}</p></details>
         <PracticeButton topic={t} onPractice={onPractice} />
         <MicroGameButton topic={t} onPlay={onPlay} />
@@ -651,7 +846,7 @@ function LessonSession({ demo, grade, unitTitle, unitId, onBack, preset }: Lesso
           {t.id === "own_g5_027" && offer?.kind === "land" && extra}
         </li>)}</ol>}
     </section> : null}
-    {videoTopic ? <div ref={videoRef}><LessonVideoPanel topic={videoTopic} onClose={() => setVideoTopic(null)} /></div> : null}
+    {videoTopic ? <div ref={videoRef}><LessonVideoPanel key={videoTopic.id} topic={videoTopic} onClose={() => setVideoTopic(null)} onPractice={setPracticeTopic} /></div> : null}
     {gameTopic ? <div ref={gameRef}><MicroGamePanel topic={gameTopic} onClose={() => setGameTopic(null)} onPractice={(t) => { setGameTopic(null); setPracticeTopic(t); }} /></div> : null}
     {practiceTopic ? <div ref={practiceRef}><TopicPractice landSizeSubset={practiceTopic.landSizeOnly} topicId={practiceTopic.id} topicName={practiceTopic.name} onClose={() => setPracticeTopic(null)} onRecord={(ok) => { useMath.getState().recordPracticeAnswer(ok); }} /></div> : null}
 

@@ -23,6 +23,9 @@ export function useFilmControls(video: LessonVideo | undefined) {
   const attempt = useRef(0);
   const [muted, setMuted] = useState(readMute);
   const [reduced, setReduced] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(motionQuery).matches);
+  // 带动手活动的短片下沿有数学图解；原生悬浮控制条会挡住内容，改放在画面外。
+  const externalBar = video?.activity !== undefined;
+  const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [holding, setHolding] = useState(false);
   const [message, setMessage] = useState("");
@@ -77,7 +80,7 @@ export function useFilmControls(video: LessonVideo | undefined) {
       else playbackFailed();
     });
   }
-  function open(forcePlay = false) {
+  function open(forcePlay = false, paused = false) {
     const el = player.current;
     if (!el || !video) return;
     // 绑定和播放保持在同一次用户手势中；每次重开/重试是从头开始的新播放。
@@ -92,7 +95,8 @@ export function useFilmControls(video: LessonVideo | undefined) {
     el.poster = videoPoster(video);
     el.src = videoUrl(video);
     el.currentTime = 0;
-    if (!reduced || forcePlay) resume();
+    if (externalBar) setPosition(0);
+    if (!paused && (!reduced || forcePlay)) resume();
   }
   function jump(move: "think" | "next" | "back") {
     const el = player.current;
@@ -115,7 +119,8 @@ export function useFilmControls(video: LessonVideo | undefined) {
   }
   const playback = {
     ref: bind,
-    muted, playsInline: true, preload: "none" as const, controls: !holding && !failed,
+    muted, playsInline: true, preload: "none" as const, controls: !externalBar && !holding && !failed,
+    onTimeUpdate: externalBar ? () => setPosition(player.current?.currentTime ?? 0) : undefined,
     onVolumeChange: remember,
     onPlay: () => { setPlaying(true); setHolding(false); setFailed(false); setMessage(""); },
     onLoadedMetadata: () => {
@@ -130,20 +135,43 @@ export function useFilmControls(video: LessonVideo | undefined) {
       if (player.current?.hasAttribute("src") && player.current.error) playbackFailed();
     },
   };
+  function toggleMute() {
+    if (!player.current) return;
+    player.current.muted = !player.current.muted;
+    remember();
+  }
   const controls = <>
+    {externalBar && !failed && <div className="ribbon-transport">
+      {!reduced && !holding && <button type="button" onClick={playing ? () => player.current?.pause() : resume}>
+        {playing ? "暂停" : position >= video.durationSeconds ? "重播" : "播放"}
+      </button>}
+      <input type="range" min="0" max={video.durationSeconds} step="0.05" aria-label="播放位置（秒）"
+        value={position} onChange={event => {
+          const el = player.current;
+          if (!el || !el.hasAttribute("src")) return;
+          const time = Number(event.currentTarget.value);
+          setPosition(time);
+          if (el.readyState < 1) {
+            pendingCue.current = time;
+            if (el.preload !== "auto") { el.preload = "auto"; el.load(); }
+          } else {
+            pendingCue.current = null;
+            el.currentTime = time;
+          }
+        }}/>
+      <span>{Math.floor(position)}/{video.durationSeconds}</span>
+    </div>}
     <div className="film-controls" data-step={reduced || undefined}>
       {failed ? <button type="button" onClick={() => open(true)}>重试播放</button> : reduced ? <>
         <button type="button" onClick={() => jump("back")}>上一步</button>
         <button type="button" onClick={() => jump("next")}>下一步</button>
         <button type="button" onClick={playing ? () => player.current?.pause() : resume}>{playing ? "暂停" : "播放"}</button>
       </> : <button type="button" onClick={holding ? resume : () => jump("think")}>{holding ? "接着看" : "想一想"}</button>}
-      <button type="button" aria-pressed={!muted} onClick={() => {
-        if (player.current) { player.current.muted = !player.current.muted; remember(); }
-      }}>{muted ? "打开声音" : "静音"}</button>
+      <button type="button" aria-pressed={!muted} onClick={toggleMute}>{muted ? "打开声音" : "静音"}</button>
     </div>
     {message && <p role="status">{message}</p>}
   </>;
-  return { playback, controls, open: () => open(), close: () => {
+  return { playback, controls, toggleMute, prepare: () => open(false, true), pause: () => player.current?.pause(), open: () => open(), close: () => {
     attempt.current++;
     pendingCue.current = null;
     release(player.current);
