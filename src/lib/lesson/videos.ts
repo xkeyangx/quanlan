@@ -1,4 +1,4 @@
-/** 本地课程媒体。顺序就是同册优先级；标题、课号、思考帧与分步帧取自冻结 03 的活动清单。
+/** 本地课程媒体。顺序就是同册优先级；原有条目取自冻结 03 的活动清单，另接入三至六年级四个知识点的动画与动手练习。
  * 不按文件名猜教材册次；课程图谱不变。没有知识点号的导引只出现在相应实验。
  * 哈希见 scripts/film-integrity.json。受控原件在站内 /app/videos/，不进代码仓库。
  * 郑州全览文化传媒有限公司 保留所有权利（All Rights Reserved）
@@ -6,7 +6,9 @@
 import type { LabId } from "./exploration-labs.ts";
 
 export const VIDEO_MUTE_KEY = "quanlan:motion-muted:v1";
+export type FilmActivity = "perimeter" | "digits" | "factors" | "ribbon";
 export interface LessonVideo {
+  activity?: FilmActivity;
   id: string;
   title: string;
   file: string;
@@ -64,6 +66,18 @@ export const LESSON_VIDEOS: readonly LessonVideo[] = [
   { id: "H5", title: "鸡兔同笼", grade: 4, topics: ["own_g4_077"], lab: null,
     file: "h5-edc399c9.mp4", durationSeconds: 30, orientation: "portrait",
     cues: { fps: 30, think: 523, frames: [27, 96, 161, 229, 289, 342, 395, 460, 540, 621, 718, 818] } },
+  { id: "R3", activity: "perimeter", title: "长方形的周长", grade: 3, topics: ["own_g3_035"], lab: null,
+    file: "r3-fcd04ba9.mp4", durationSeconds: 26, orientation: "portrait",
+    cues: { fps: 30, think: 590, frames: [22, 115, 202, 278, 356, 392, 493, 570, 590, 654, 686, 718] } },
+  { id: "R4", activity: "digits", title: "亿以内数的读法", grade: 4, topics: ["own_g4_002"], lab: null,
+    file: "r4-22c4037b.mp4", durationSeconds: 26, orientation: "portrait",
+    cues: { fps: 30, think: 590, frames: [22, 115, 202, 278, 356, 392, 493, 570, 590, 654, 686, 718] } },
+  { id: "R5", activity: "factors", title: "因数和倍数", grade: 5, topics: ["own_g5_035"], lab: null,
+    file: "r5-acba1688.mp4", durationSeconds: 26, orientation: "portrait",
+    cues: { fps: 30, think: 590, frames: [22, 115, 202, 278, 356, 392, 493, 570, 590, 654, 686, 718] } },
+  { id: "R6", activity: "ribbon", title: "彩带够一米吗？", grade: 6, topics: ["own_g6_001"], lab: null,
+    file: "r6-cab21a3f.mp4", durationSeconds: 26, orientation: "portrait",
+    cues: { fps: 30, think: 607, frames: [20, 115, 202, 278, 356, 392, 410, 493, 570, 607, 686, 718] } },
   { id: "S1", title: "图形小教练", grade: null, topics: [], lab: "shape",
     file: "s1-3ba64747.mp4", durationSeconds: 27, orientation: "portrait",
     cues: { fps: 30, think: 636, frames: [30, 147, 254, 273, 296, 321, 391, 459, 509, 552, 636, 745] } },
@@ -72,13 +86,28 @@ export const LESSON_VIDEOS: readonly LessonVideo[] = [
     cues: { fps: 30, think: 550, frames: [30, 96, 113, 151, 210, 286, 372, 418, 466, 550, 655, 753] } },
 ];
 
-export function videosForTopics(ids: readonly string[]): LessonVideo[] {
-  const available = new Set(ids);
-  return LESSON_VIDEOS.filter(video => video.topics.some(id => available.has(id)));
+/** 片单先后即主次，讲法不等于新课：同一知识点只出一个默认入口。
+ * 主片跨两个点时也只列一次；不改原始片单、分步帧或课标映射。 */
+const filmsByTopic = new Map<string, LessonVideo[]>();
+for (const film of LESSON_VIDEOS) {
+  for (const id of new Set(film.topics)) {
+    const films = filmsByTopic.get(id);
+    if (films) films.push(film);
+    else filmsByTopic.set(id, [film]);
+  }
 }
 
-export function videoForTopic(id: string) {
-  return LESSON_VIDEOS.find(video => video.topics.includes(id));
+export function videoForTopic(id: string): LessonVideo | undefined {
+  return filmsByTopic.get(id)?.[0];
+}
+
+export function alternateVideosForTopic(id: string): LessonVideo[] {
+  return filmsByTopic.get(id)?.slice(1) ?? [];
+}
+
+export function videosForTopics(ids: readonly string[]): LessonVideo[] {
+  const primary = new Set(ids.map(videoForTopic));
+  return LESSON_VIDEOS.filter(film => primary.has(film));
 }
 
 export function videoForLab(id: LabId) {

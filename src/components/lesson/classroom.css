@@ -1,3 +1,4 @@
+@import "./course-exercise.css";
 /* 课堂独占样式：只被懒加载的课堂块使用（classroom.tsx / micro-games.tsx），
    随 classroom-* 懒加载 CSS 块按需加载，不进首屏包。
    由 src/styles.css 移入，首屏体积预算见 scripts/bundle-budget.json。 */
@@ -47,12 +48,10 @@
 .classroom .class-picker{padding:12px 14px;gap:6px}
 .book-options summary{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;cursor:pointer;list-style:none;font-size:14px}
 .book-options summary b{font-weight:550;text-decoration:underline;text-underline-offset:4px;color:#245448}
-.book-options[open] .class-row{margin-top:12px}
 .book-options select{min-width:0;max-width:100%}
 .book-options .class-note{margin-top:14px}
-.math-units .unit-summary{display:grid;gap:3px;flex:1;min-width:min(100%,180px)}
+.math-units .unit-summary{display:grid;gap:3px}
 .math-units .unit-summary strong{font-size:16px}
-.math-units .unit-summary small:empty{display:none}
 .math-units .class-unit .class-unit-actions{display:flex;min-width:0;gap:6px}
 .math-units .class-open{white-space:normal;line-height:1.3}
 .lesson-topics summary{min-height:44px;display:flex;align-items:center;cursor:pointer;text-decoration:underline}
@@ -76,9 +75,6 @@
 .fraction-check [role=status]{margin-top:12px}
 .fraction-check svg{width:100%;height:auto;max-width:280px}
 @media(max-width:640px){
- .math-units .class-unit{gap:8px}
- .math-units .unit-summary{flex:1 0 100%}
- .math-units .unit-summary small{font-size:13px}
  .lesson-spotlight{padding:10px}
  .lesson-head{margin:8px 0 12px}
  .lesson-head h1{font-size:21px}
@@ -109,3 +105,95 @@
 .film-controls button[aria-pressed=false]{background:#ffdf88;color:#503500}
 .film-controls button[aria-pressed=true]{background:#d6ebd6;color:#163e31}
 @media(max-width:375px){.film-controls button{padding:6px 10px}.film-controls{gap:6px}}
+
+/* 年级与学期直接可选；教材说明、复习课与辅助讲法按需展开。 */
+.classroom .class-picker { gap: 10px; }
+.grade-row, .term-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.term-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.term-row > button { padding: 0 6px; }
+.term-row small { font-size: 13px; }
+.grade-row > button { padding: 0; }
+.book-options summary b { flex: none; }
+.book-options .class-edition { width: 100%; }
+.directory-tools, .unit-heading, .topic-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.directory-tools { min-height: 44px; margin: 12px 0 6px; }
+.directory-tools h2 { font-size: 17px; font-weight: 650; }
+.directory-tools button, .directory-practice, .unit-demos summary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  background: #e7efde; border-radius: 12px; padding: 6px 12px; min-height: 44px;
+  color: #245448; font-weight: 600; cursor: pointer;
+}
+.directory-tools button[aria-pressed=true], .directory-group:not(:has(.watch-now)) .directory-practice { background: #285847; color: #fff; }
+.classroom .math-units { margin-top: 0; gap: 8px; }
+.math-units .class-unit { display: block; min-width: 0; padding: 12px 14px; }
+.math-units .unit-heading { flex-wrap: wrap; }
+.unit-heading > strong, .math-units .unit-summary { text-align: left; flex: 1 1 142px; min-width: 0; font-size: 16px; }
+.math-units .unit-summary { min-height: 48px; align-content: center; }
+.math-units .unit-summary small { font-size: 14px; display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+.unit-summary small span { color: #245448; font-weight: 650; }
+.unit-summary[aria-expanded=true] svg { transform: rotate(180deg); }
+.math-units .class-open, .math-units .class-practice { flex: none; width: auto; padding: 0 12px; }
+.math-units .unit-demos[open] { width: 100%; }
+.unit-demos summary::after { content: "＋"; }
+.unit-demos[open] summary::after { content: "−"; }
+.unit-demos .class-unit-actions { margin-top: 8px; }
+.math-units .class-unit > .unit-topics { min-width: 0; display: block; }
+.math-units .class-unit > .unit-topics[hidden] { display: none; }
+.directory-group { border-top: 1px solid #dce5d1; margin-top: 8px; padding-top: 8px; }
+.directory-group .watch-now { margin: 0 0 6px; padding: 10px; gap: 10px; }
+.directory-group .watch-now strong { font-size: 16px; }
+.topic-row { font-size: 15px; line-height: 1.55; min-height: 48px; }
+.directory-practice { flex: none; }
+.directory-quiz { scroll-margin-block: 76px; }
+.directory-quiz .quiz { padding: 12px; margin-top: 8px; }
+.directory-quiz .quiz header { display: grid; justify-content: start; gap: 3px; }
+.directory-quiz .quiz header span { line-height: 1.55; }
+.math-units .directory-practice[aria-expanded=true] { background: #e7efde; color: #245448; }
+.math-units :is(button, summary):focus-visible, .directory-tools button:focus-visible { outline: 3px solid #206245; outline-offset: 2px; }
+@media(max-width: 590px) {
+  .grade-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .classroom .class-picker { gap: 6px; padding: 10px 12px 4px; }
+}
+
+/* 同一屏保留一个明显的下一步。家长工具仍进入原有学情页，不复制设置。 */
+.directory-head, .course-resume { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+.directory-head .lesson-directory-title { margin: 0; }
+.directory-head button, .film-choices button {
+  min-height: 44px; min-width: 54px; padding: 6px 14px; color: #285847;
+  border-radius: 12px; border: 1px solid #c5d8c7; background: #fff; font-size: 16px;
+}
+.directory-head button { flex: none; }
+.course-resume {
+  width: 100%; margin: 12px 0; padding: 10px 12px; border: 1px solid #c2d7bd;
+  background: #eaf1e9; color: #263e34; border-radius: 16px; text-align: left; line-height: 1.5;
+}
+.course-resume span { min-width: 0; overflow-wrap: anywhere; }
+.course-resume strong { display: block; font-size: 16px; }
+.course-resume small { display: block; font-size: 14px; color: #435e50; }
+.course-resume b, .film-choices summary, .film-practice, .ribbon-lab .film-practice {
+  min-height: 46px; display: inline-flex; align-items: center; justify-content: center;
+  background: #285847; color: #fff; border: 0; padding: 8px 16px; border-radius: 14px;
+  font-weight: 650; flex: none; font-size: 16px; line-height: 1.4;
+}
+.film-practice, .film-choices summary, .film-choices button { width: 100%; margin-top: 8px; cursor: pointer; }
+.ribbon-lab .film-practice { width: auto; flex: 1; margin: 0; }
+.directory-head button:focus-visible, .course-resume:focus-visible, .film-practice:focus-visible, .film-choices summary:focus-visible {
+  outline: 3px solid #206245; outline-offset: 3px;
+}
+.math-units [data-directory-unit] { scroll-margin-top: 74px; }
+@media (max-width: 375px) {
+  .directory-head { gap: 6px; }
+  .directory-head .lesson-directory-title { font-size: 22px; }
+  .course-resume b { padding-inline: 12px; }
+}
+/* 目录不让十个深色按钮抢同一个注意点。选点后仅「提交／再试一次／下一题」用实色。 */
+.math-units .class-open, .math-units .class-practice,
+.math-units .directory-group:not(:has(.watch-now)) .directory-practice {
+  color: #285847; background: #eaf1e9; border: 1px solid #d6e5d6;
+}
+.math-units .topic-row:has([aria-expanded=true]) > span { color: #52645d; font-size: 14px; }
+.math-units .class-unit:has(.unit-summary[aria-expanded=true]) { border-color: #a5c5af; }
+.math-units .directory-group:has(.directory-quiz:not([hidden])) .watch-now {
+  margin-bottom: 2px; border-color: #dce5d1; background: #f7f8f3;
+}
+.math-units .directory-group:has(.directory-quiz:not([hidden])) .watch-now svg { background: #eaf1e9; color: #285847; }

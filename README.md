@@ -3,7 +3,7 @@
 - Quanlan Math is a free, no-signup web app for elementary-school math practice in grades 1–6, aligned with the Chinese 人教版 textbook structure.
 - It offers practice sets, explanations for wrong answers, interactive lessons and demos, a mistake book, and exportable learning reports.
 - It is for Chinese elementary-school children and parents who practise alongside them. [Live site](https://www.yanghat.cn) · [Start practising](https://www.yanghat.cn/?practice=1)
-- The repository was created on 2026-09-05. The latest release is `v0.29.0`.
+- The repository was created on 2026-09-05. The latest release is `v0.30.0`.
 - Every push to `main` and every pull request runs the GitHub Actions `Check` workflow with three jobs (`verify`, `smoke`, and `site`).
 - MIT for source code and CC BY-NC 4.0 for [new, licensable original course content](CONTENT-LICENSE.md).
 
@@ -17,7 +17,7 @@
 
 # 全览数学
 
-当前版本：**v0.29.0**（构建 2026121304）。对外产品名为「全览数学」。仓库名已改为 quanlan，内部标识仍为 kaiqiao；历史名称「开窍」「开窍数学」的许可说明见下方。
+当前版本：**v0.30.0**（构建 2026121401）。对外产品名为「全览数学」。仓库名已改为 quanlan，内部标识仍为 kaiqiao；历史名称「开窍」「开窍数学」的许可说明见下方。
 
 适合家长陪练的小学数学网页工具。先选年级，再完成一组练习；答错时看解析、做同考点巩固，最后导出学情。
 
@@ -27,7 +27,7 @@
 
 ## 动画演示与宣传片
 
-主页「动画演示」由 SVG 和原生 JS 绘制，34 秒循环：从「开始练习」到凑十法，再用「海龟搜寻队」演示离线模拟中的提醒门槛与误报。画面为概念动画，不是录屏。进入视口才播放，不请求视频或音频；可暂停、按章节跳转。开启「减弱动效」时静止展示结论，手动播放才动。[在线观看](https://www.yanghat.cn/#video)
+官网首页「看宣传片」播放 34 秒无旁白动画，从凑十法到海龟搜寻队。点按后才请求视频；默认静音，可暂停、开关声音。[在线观看](https://www.yanghat.cn/#video）。课堂按年级、学期、单元找知识点。新加的四个数学讲解可在动画下方进入动手练习；演示不计分，合上再打开可在同一标签页接着做。
 
 原 45 秒竖屏宣传片（1080×1920）已不在网站上发布，源文件留在仓库 [media/kaiqiao-promo.mp4](media/kaiqiao-promo.mp4)（海报 `media/kaiqiao-promo-poster.jpg`）。音轨与照片来源核实前不用于站外发布。
 
@@ -37,7 +37,7 @@
 
 第一次使用请看[使用指南](USAGE.md)：按年级选择题库或互动课，三年级可从理解实验室开始；包含操作、计分、备份迁移和问题反馈方法。
 
-GitHub 的 v0.29.0 源码归档附带同版本的公开静态产物，不含讲解视频和封面。将归档中的 `site/www.yanghat.cn/` 作为本地 HTTP 服务根目录，打开 `/?practice=1` 即可练习。
+GitHub 的 v0.30.0 源码归档附带同版本的公开静态产物，不含讲解视频和封面。将归档中的 `site/www.yanghat.cn/` 作为本地 HTTP 服务根目录，打开 `/?practice=1` 即可练习。
 
 离线使用：直接打开单文件版 `site/www.yanghat.cn/app/offline.html`（也可在本地 `npm run release` 后取 `docs/offline.html`，两者相同）。也可以把 `docs/` 部署到静态网页服务，访问 `index.html`。旧版下载包不会自动升级。
 
@@ -96,7 +96,7 @@ npm run test:state  # 单独运行题目生命周期与 AI 竞态回归（同样
 GitHub 的自动 ZIP 没有 `.git`，可直接使用内附的静态站点和单文件离线页。发布清单通过 Git 索引列出源文件，重新构建请克隆对应标签。
 
 ```bash
-git clone --branch v0.29.0 --single-branch https://github.com/zzqlwh/quanlan.git
+git clone --branch v0.30.0 --single-branch https://github.com/zzqlwh/quanlan.git
 cd quanlan
 npm ci
 TOPUP_OPEN=false npm run release

@@ -1,7 +1,9 @@
+import { AidedPrompt } from "./question-support";
 import { useEffect, useRef, useState } from "react";
 import { useMath } from "@/store/math";
 import { landSizeOnly } from "@/lib/lesson/upper-related";
-import { CheckCircle2, XCircle } from "lucide-react";
+import { CheckCircle2, Lightbulb } from "lucide-react";
+import { advanceStep, answerStep, attempts, firstStep, restoreStep, saveStep, thinkingHint, type CourseStep, type SeatOrigin } from "@/lib/lesson/course-step";
 import { clockHourDraft, isEarlyClock } from "@/lib/lesson/clock-reading";
 import { checkTopicAnswer, loadTopicQuestions, topicAnswerText, DIFFICULTY_LABEL, type TaxonomyQuestion } from "@/lib/lesson/taxonomy-questions";
 
@@ -13,6 +15,7 @@ export function recordTopicPractice(ok: boolean, ms: number) {
  *  做题数按随堂练习的口径记：计入“这一周”和学情“最近 7 天”，
  *  不计入累计答题、错题本和闯关星星。 */
 interface TopicPracticeProps {
+  origin?: SeatOrigin;
   landSizeSubset?: boolean;
   topicId: string;
   topicName: string;
@@ -25,13 +28,17 @@ export function TopicPractice(props: TopicPracticeProps) {
   return <PracticeSet key={props.topicId + ":" + !!props.landSizeSubset} {...props} />;
 }
 
-function PracticeSet({ topicId, topicName, onRecord, onClose, landSizeSubset = false }: TopicPracticeProps) {
+function PracticeSet({ topicId, topicName, onRecord, onClose, landSizeSubset = false, origin }: TopicPracticeProps) {
   const [questions, setQuestions] = useState<TaxonomyQuestion[] | null>(null);
   const [error, setError] = useState(false);
-  const [index, setIndex] = useState(0);
+  const [step, setStep] = useState(firstStep);
+  const { index, first: correct, fixed, phase } = step;
+  const count = attempts(step);
   const [draft, setDraft] = useState("");
-  const [result, setResult] = useState<{ ok: boolean; given: string } | null>(null);
-  const [history, setHistory] = useState<boolean[]>([]);
+  const [given, setGiven] = useState("");
+  const [reveal, setReveal] = useState(false);
+  const box = useRef<HTMLElement>(null);
+  const align = useRef(false);
   const [round, setRound] = useState(0);
   // 同批事件重复提交只记一次（提交按钮禁用要等 React 提交后才生效）。
   const submitted = useRef<string | null>(null);
@@ -40,12 +47,27 @@ function PracticeSet({ topicId, topicName, onRecord, onClose, landSizeSubset = f
 
   useEffect(() => {
     let alive = true;
-    setQuestions(null); setError(false); setIndex(0); setDraft(""); setResult(null); setHistory([]); submitted.current = null;
+    setQuestions(null); setError(false); setDraft(""); setGiven(""); setReveal(false); submitted.current = null;
     loadTopicQuestions(topicId).then((qs) => {
-      if (alive) setQuestions(landSizeSubset && topicId === "own_g4_009" ? landSizeOnly(qs) : qs);
+      if (!alive) { return; }
+      const batch = landSizeSubset && topicId === "own_g4_009" ? landSizeOnly(qs) : qs;
+      const next = origin ? restoreStep(origin, topicId, batch) : firstStep;
+      if (origin && batch.length) saveStep(origin, batch[next.index], next);
+      setStep(next);
+      setQuestions(batch);
     }).catch(() => { if (alive) setError(true); });
     return () => { alive = false; };
-  }, [topicId, round, landSizeSubset]);
+  }, [topicId, round, landSizeSubset, origin]);
+  useEffect(() => {
+    if (!align.current || !questions || !box.current) { return; }
+    align.current = false;
+    const current = box.current;
+    const field = current.querySelector<HTMLInputElement>(".quiz-fill input:not(:disabled)");
+    const action = current.querySelector<HTMLButtonElement>(".quiz-feedback button, .quiz-choices button:enabled, .quiz-actions button");
+    (field ?? action ?? current).focus({ preventScroll: true });
+    field?.select();
+    current.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [questions, step]);
   // 注意：所有 Hooks 必须写在早退（early return）之前，否则首屏（题目未加载）
   // 与加载后渲染的 Hook 数量不一致，React 会报 #310 错、整页崩掉。
   // 题目已经可见才开始计时；等待网络和重试不计入孩子的答题时间。
@@ -69,37 +91,53 @@ function PracticeSet({ topicId, topicName, onRecord, onClose, landSizeSubset = f
 
   const done = index >= questions.length;
   if (done) {
-    const correct = history.filter(Boolean).length;
-    return <section className="quiz" aria-label="练一练">
-      <header><strong>练一练 · {topicName}</strong><span>本次 {correct}/{history.length}</span></header>
-      <p className="quiz-prompt">{correct === history.length ? "全对了，真棒！" : `答对 ${correct} 道，错的再想想。`}</p>
+    return <section className="quiz course-exercise" aria-label="练一练" tabIndex={-1} ref={box}>
+      <header><strong>练一练 · {topicName}</strong><span>首答 {correct}/{count}</span></header>
+      <p className="quiz-prompt">{correct === count ? "全对了，真棒！" :
+        <>首答对了 {correct} 道{fixed > 0 && <>，订正了 {fixed} 道</>}。{correct + fixed === count ? "现在全部做对了！" : "再练一遍试试。"}</>}</p>
       <div className="quiz-actions">
-        <button type="button" onClick={() => setRound((r) => r + 1)}>再练一次</button>
+        <button type="button" onClick={() => { align.current = true; setRound((r) => r + 1); }}>再练一次</button>
         <button type="button" onClick={onClose}>完成</button>
       </div>
     </section>;
   }
 
   const q = questions[index];
-  const correct = history.filter(Boolean).length;
-  const submit = (given: string) => {
-    if (submitted.current === q.id || !given.trim()) return;
-    submitted.current = q.id;
-    const ok = checkTopicAnswer(q, given);
-    setResult({ ok, given: given.trim() });
-    setHistory((h) => [...h, ok]);
-    onRecord?.(ok, Date.now() - shownAt.current);
+  const result = phase !== "fresh" && phase !== "retry";
+  const ok = phase === "hit" || phase === "fixed";
+  const update = (next: CourseStep) => {
+    if (origin) saveStep(origin, questions[next.index], next);
+    align.current = true;
+    setStep(next);
+    setReveal(false);
   };
-  const next = () => { setIndex((i) => i + 1); setDraft(""); setResult(null); };
+  const submit = (answer: string) => {
+    if (result || submitted.current === q.id || !answer.trim()) return;
+    submitted.current = q.id;
+    const right = checkTopicAnswer(q, answer);
+    setGiven(answer.trim());
+    update(answerStep(step, right));
+    if (phase === "fresh") onRecord?.(right, Date.now() - shownAt.current);
+  };
+  const retry = () => {
+    submitted.current = null;
+    setGiven("");
+    update({ ...step, phase: "retry" });
+  };
+  const next = () => {
+    setDraft(""); setGiven("");
+    update(advanceStep(step));
+  };
   const answerText = topicAnswerText(q);
   const readClock = q.type === "numeric" && isEarlyClock(q.topicId, q.kind);
   const hour = readClock ? clockHourDraft(draft) : "";
-  return <section className="quiz" aria-label="练一练">
-    <header><strong>练一练 · {topicName}</strong><span>难度：{DIFFICULTY_LABEL[q.difficulty]} · 第 {index + 1}/{questions.length} 题 · 本次 {correct}/{history.length}</span></header>
-    <p className="quiz-prompt">{q.prompt}</p>
-    {q.type === "choice" && q.choices ? <div className="quiz-choices">{q.choices.map((c) => <button key={c.key} type="button" disabled={!!result} className={result ? (c.key === q.answer ? "is-right" : c.key === result.given ? "is-wrong" : "") : ""} onClick={() => submit(c.key)}>{c.text}</button>)}</div>
+  return <section className="quiz course-exercise" aria-label="练一练" ref={box} tabIndex={-1}>
+    <header><strong>{topicName}</strong><span>第 {index + 1}/{questions.length} 题 · {DIFFICULTY_LABEL[q.difficulty]} · 本次 {correct}/{count}（首答）</span></header>
+    <AidedPrompt id={q.topicId} stem={q.prompt} />
+    {phase === "retry" && <p className="course-retry" role="status">原题订正 · 不重复计分</p>}
+    {q.type === "choice" && q.choices ? <div className="quiz-choices">{q.choices.map((c) => <button key={c.key} type="button" disabled={!!result} className={result ? (c.key === q.answer && (ok || reveal) ? "is-right" : c.key === given ? "is-wrong" : "") : ""} onClick={() => submit(c.key)}>{c.text}</button>)}</div>
       : <form className="quiz-fill" onSubmit={(e) => { e.preventDefault(); submit(draft); }}>
-        <input value={draft} onChange={(e) => setDraft(e.target.value)} inputMode={readClock ? "numeric" : /^[\d.]+$/.test(q.answer) ? "decimal" : "text"}
+        <input value={result && !draft ? (ok ? answerText : "已作答") : draft} onChange={(e) => setDraft(e.target.value)} inputMode={readClock ? "numeric" : /^[\d.]+$/.test(q.answer) ? "decimal" : "text"}
           aria-label="填写答案" placeholder={readClock ? "填数，选读法" : "写下答案"} disabled={!!result} />
         <button type="submit" disabled={!draft.trim() || !!result}>提交</button>
       </form>}
@@ -107,10 +145,19 @@ function PracticeSet({ topicId, topicName, onRecord, onClose, landSizeSubset = f
       {["时", "时半"].map(unit => <button key={unit} type="button" disabled={!hour}
         onClick={() => setDraft(hour + unit)}>{hour || "几"}{unit}</button>)}
     </div>}
-    {result ? <div className={result.ok ? "quiz-feedback is-ok" : "quiz-feedback is-bad"} role="status">
-      <p>{result.ok ? <><CheckCircle2 size={18} />答对了！</> : <><XCircle size={18} />还差一点。正确答案：{answerText}</>}</p>
-      <ol><li>{q.explanation}</li></ol>
-      <div className="quiz-actions"><button type="button" onClick={next}>{index + 1 < questions.length ? "下一题" : "看结果"}</button></div>
-    </div> : null}
+    {result && <div className={ok ? "quiz-feedback is-ok" : "quiz-feedback is-bad"}>
+      <div role="status" aria-live="polite" aria-atomic="true">
+        <p>{ok ? <><CheckCircle2 size={18} />{phase === "fixed" ? "订正对了！" : "答对了！"}</> : <><Lightbulb size={18} />{thinkingHint(q, given)}</>}</p>
+        {ok && q.explanation && <p className="course-explanation">{q.explanation}</p>}
+      </div>
+      <div className="quiz-actions">
+        {!ok && <button type="button" onClick={retry}>再试一次</button>}
+        <button type="button" onClick={next}>{index + 1 < questions.length ? "下一题" : "看结果"}</button>
+      </div>
+      {!ok && <>
+        <button className="course-reveal" type="button" aria-expanded={reveal} onClick={() => setReveal(!reveal)}>{reveal ? "收起答案" : "看答案"}</button>
+        {reveal && <div className="course-explanation" role="status">正确答案：{answerText}{q.explanation && <p>{q.explanation}</p>}</div>}
+      </>}
+    </div>}
   </section>;
 }

@@ -1,0 +1,36 @@
+.ribbon-lab .garden{position:relative;padding:46px 44px;background:#fffef7;margin:-4px -7px 12px}
+.ribbon-lab .grass{background:#daedcd;display:grid;grid-template-columns:repeat(5,1fr);aspect-ratio:5/3;border-radius:9px;outline:2px solid #abc8a6}
+.ribbon-lab .grass i{display:flex;justify-content:center;align-items:center;font:20px/1 system-ui;color:#d26b37}
+.ribbon-lab .grass i:nth-child(even){color:#659d50;font-weight:700}
+.ribbon-lab .edge{position:absolute;display:grid;place-items:center;border-radius:10px;background:#f0f3eb;width:44px;height:44px;min-height:44px;line-height:1.15;font-size:14px;font-weight:700;padding:0}
+.ribbon-lab .e0,.ribbon-lab .e2{width:calc(100% - 90px);left:45px}
+.ribbon-lab .e0{top:0}
+.ribbon-lab .e2{bottom:0}
+.ribbon-lab .e1,.ribbon-lab .e3{height:calc(100% - 94px);top:47px}
+.ribbon-lab .e1{right:0}
+.ribbon-lab .e3{left:0}
+.ribbon-lab .done{background:#17694f;color:white}
+.ribbon-lab .done.e1,.ribbon-lab .done.e3{background:#aa4b28}
+.ribbon-lab .digits{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;margin:8px -10px 18px}
+.ribbon-lab .digit{min-width:0;padding:8px 0;border:1.5px solid #c9dacf;border-radius:9px;text-align:center}
+.ribbon-lab .digit b,.ribbon-lab .digit small{display:block}
+.ribbon-lab .digit b{font-size:25px}
+.ribbon-lab .digit small{font-size:13px;color:#45655f}
+.ribbon-lab .digit.low{background:#ffebc7;color:#8d421f;border-color:#dfa864}
+.ribbon-lab .barleft{box-shadow:-3px 0 #205740}
+.ribbon-lab .trays{display:grid;gap:7px;justify-content:center;margin:1px 0 18px}
+.ribbon-lab .tray{display:grid;gap:clamp(5px,2.3vw,11px);padding:8px 13px;border-radius:15px;background:#e9f5e8;outline:1px solid #d1e5da}
+.ribbon-lab .leftover{background:#ffecdf;outline-color:#ecb299}
+.ribbon-lab .tray i{width:clamp(21px,6.8vw,27px);height:clamp(21px,6.8vw,26px);border-radius:45% 45% 54% 54%;position:relative;box-shadow:inset 0 -3px #81250e22}
+.ribbon-lab .apple{background:radial-gradient(ellipse at 25% 32%,#ffc19b 0 8%,#ef784b 13% 60%,#d66034)}
+.ribbon-lab .empty{background:#fffdfa}
+.ribbon-lab .apple:before{content:"";position:absolute;left:47%;top:-3px;width:11px;height:6px;transform:rotate(-13deg);background:#4c9356;border-radius:100% 30%}
+.ribbon-lab .pitch .grass{grid-template-columns:repeat(7,1fr);aspect-ratio:7/3;background:linear-gradient(90deg,transparent 49.3%,white 49.3% 50.7%,transparent 50.7%),repeating-linear-gradient(90deg,#6aa578 0,#6aa578 14.285%,#72ae80 14.285% 28.57%);position:relative;outline:2px solid #50835a}
+.ribbon-lab .pitch .grass:before{content:"";position:absolute;inset:8px;border:2px solid #fff;border-radius:5px}
+.ribbon-lab .pitch .grass:after{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:26px;height:clamp(21px,6.8vw,26px);border:2px solid #fff;border-radius:100%}
+.ribbon-lab .pitch .grass i{visibility:hidden}
+.ribbon-lab .tomato .apple{border-radius:48%;background:radial-gradient(ellipse at 25% 32%,#ffbb92 0 8%,#e55a40 13% 60%,#bc452a)}
+.ribbon-lab .tomato .apple:before{left:28%;top:-1px;transform:none;clip-path:polygon(0 0,40% 30%,59% 0,70% 26%,100% 0,85% 60%,100% 100%,52% 73%,32% 100%,28% 65%);width:13px;height:7px}
+.ribbon-lab .ribbon-actions.vertical{flex-direction:column;align-items:stretch}
+.ribbon-lab .ribbon-actions.vertical button{min-height:46px}
+
