@@ -25,6 +25,13 @@
 
 ## 视频文件不进 Git
 
+### 目录回归与完整媒体旅程
+
+- `npm run test:site` 末尾调用现有目录检查 `npm run test:course-directory`。默认不读取私有视频，覆盖两档手机模拟视口、12 册目录、练习入口、错答后进入下一题、练习折叠恢复和旧记录保留；公共仓检查不冒充媒体解码验收。
+- 完整成品包另执行 `SITE_DIR=<本地完整成品目录> SHOT_DIR=<本次证据目录> npm run test:course-media`。该入口先以 `WITH_MEDIA=1` 核媒体摘要和实际播放，再运行完整学习旅程（含同题订正不增加首答计数）；任一步报错即退出失败。复用 `scripts/check-course-directory.mjs` 与 `scripts/check-course-journey.mjs`，不另外复制检查器。
+- 完整媒体旅程必须使用与拟发布包相同的目录，保留实际命令、退出码、原始日志、截图、源码提交、成品包摘要及完整文件清单。缺媒体、缺必检或缺报告不得标记验收通过；没有完整成品包时明确保留待验。
+- 当前媒体范围以 `src/lib/lesson/videos.ts`、`scripts/film-integrity.json` 和拟发布包清单为准；下方 V5–V8 表为历史兼容条目，不是当前全部视频清单。正式生产与实体设备验收仍分别记录，发布批准条件不变。
+
 - 讲解视频（`public/videos/*.mp4` 与封面）**不提交进 Git**，只随 Cloudflare 部署走。
 - 视频备份在云盘全览数学主文件夹（与 V5–V8 交接说明 Doc 同一文件夹），丢了从云盘取。
 - 进 Git 的是视频清单 `src/lib/lesson/videos.ts`、播放逻辑与版本文件。
