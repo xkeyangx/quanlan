@@ -3,7 +3,7 @@
 - Quanlan Math is a free, no-signup web app for elementary-school math practice in grades 1–6, aligned with the Chinese 人教版 textbook structure.
 - It offers practice sets, explanations for wrong answers, interactive lessons and demos, a mistake book, and exportable learning reports.
 - It is for Chinese elementary-school children and parents who practise alongside them. [Live site](https://www.yanghat.cn) · [Start practising](https://www.yanghat.cn/?practice=1)
-- The repository was created on 2026-09-05. The latest release is `v0.30.0`.
+- The live site runs `v0.30.0` (build `2026121401`) from [its production source commit](https://github.com/zzqlwh/quanlan/tree/89b01583068b1712f76cb4ce223b92ffddfbf00b). The latest [GitHub Release](https://github.com/zzqlwh/quanlan/releases/latest) is `v0.29.0`; the live deployment and GitHub Release are tracked separately.
 - Every push to `main` and every pull request runs the GitHub Actions `Check` workflow with three jobs (`verify`, `smoke`, and `site`).
 - MIT for source code and CC BY-NC 4.0 for [new, licensable original course content](CONTENT-LICENSE.md).
 
@@ -37,7 +37,7 @@
 
 第一次使用请看[使用指南](USAGE.md)：按年级选择题库或互动课，三年级可从理解实验室开始；包含操作、计分、备份迁移和问题反馈方法。
 
-GitHub 的 v0.30.0 源码归档附带同版本的公开静态产物，不含讲解视频和封面。将归档中的 `site/www.yanghat.cn/` 作为本地 HTTP 服务根目录，打开 `/?practice=1` 即可练习。
+[官网 v0.30.0 对应的固定源码归档](https://github.com/zzqlwh/quanlan/archive/89b01583068b1712f76cb4ce223b92ffddfbf00b.zip)附带同版本的公开静态产物，不含讲解视频和封面。将归档中的 `site/www.yanghat.cn/` 作为本地 HTTP 服务根目录，打开 `/?practice=1` 即可练习。该归档不是生产完整包，也不是 GitHub Release 发行附件。
 
 离线使用：直接打开单文件版 `site/www.yanghat.cn/app/offline.html`（也可在本地 `npm run release` 后取 `docs/offline.html`，两者相同）。也可以把 `docs/` 部署到静态网页服务，访问 `index.html`。旧版下载包不会自动升级。
 
@@ -91,13 +91,14 @@ npm run test:state  # 单独运行题目生命周期与 AI 竞态回归（同样
 
 统计、AI 客服、充值开关、部署护栏和旧域名等管理员操作见 [site/README.md](site/README.md)。
 
-### 从发布标签重新构建
+### 从固定提交重新构建官网 v0.30.0
 
-GitHub 的自动 ZIP 没有 `.git`，可直接使用内附的静态站点和单文件离线页。发布清单通过 Git 索引列出源文件，重新构建请克隆对应标签。
+GitHub 的自动 ZIP 没有 `.git`，可直接使用内附的静态站点和单文件离线页。重新构建公开产物时，先检出官网 v0.30.0 的固定提交；生产视频不在公开归档内。生产部署、主分支与 GitHub Release 不作同一状态记录。
 
 ```bash
-git clone --branch v0.30.0 --single-branch https://github.com/zzqlwh/quanlan.git
+git clone https://github.com/zzqlwh/quanlan.git
 cd quanlan
+git checkout --detach 89b01583068b1712f76cb4ce223b92ffddfbf00b
 npm ci
 TOPUP_OPEN=false npm run release
 ```
