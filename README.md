@@ -3,7 +3,7 @@
 - Quanlan Math is a free, no-signup web app for elementary-school math practice in grades 1–6, aligned with the Chinese 人教版 textbook structure.
 - It offers practice sets, explanations for wrong answers, interactive lessons and demos, a mistake book, and exportable learning reports.
 - It is for Chinese elementary-school children and parents who practise alongside them. [Live site](https://www.yanghat.cn) · [Start practising](https://www.yanghat.cn/?practice=1)
-- The live site runs `v0.30.0` (build `2026121401`) from [its production source commit](https://github.com/zzqlwh/quanlan/tree/89b01583068b1712f76cb4ce223b92ffddfbf00b). The latest [GitHub Release](https://github.com/zzqlwh/quanlan/releases/latest) is `v0.29.0`; the live deployment and GitHub Release are tracked separately.
+- The live site runs `v0.30.0` (build `2026121401`) from [its production source commit](https://github.com/zzqlwh/quanlan/tree/89b01583068b1712f76cb4ce223b92ffddfbf00b). See [the latest GitHub Release](https://github.com/zzqlwh/quanlan/releases/latest) for the public source release; the live deployment and GitHub Release are tracked separately.
 - Every push to `main` and every pull request runs the GitHub Actions `Check` workflow with three jobs (`verify`, `smoke`, and `site`).
 - MIT for source code and CC BY-NC 4.0 for [new, licensable original course content](CONTENT-LICENSE.md).
 
